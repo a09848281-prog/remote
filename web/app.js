@@ -1,202 +1,221 @@
-export const PROTOCOL_VERSION = 1;
-export const MAX_MESSAGE_BYTES = 16 * 1024;
-const ALLOWED_TYPES = new Set(["touch.tap", "touch.swipe", "device.ping", "session.stop"]);
+import { DirectRemoteSession, parsePairingUrl } from "./remote-session.js";
 
-export function isRelayCandidate(candidateLine = "") {
-  return /(?:^|\s)typ\s+relay(?:\s|$)/i.test(String(candidateLine));
+const $ = selector => document.querySelector(selector);
+const ui = {
+  frame: $("#screenFrame"),
+  video: $("#remoteVideo"),
+  connect: $("#connectButton"),
+  stop: $("#stopButton"),
+  status: $("#pairStatus"),
+  auth: $("#authState"),
+  quality: $("#qualitySelect"),
+  text: $("#remoteTextInput")
+};
+
+let pairing = null;
+let session = null;
+let composing = false;
+let skipNextInput = false;
+let pointerMap = new Map();
+let pinchStart = null;
+
+function setStatus(state, detail = "") {
+  const connected = state === "connected";
+  $("#connectionText").textContent = connected ? "接続中" : state === "failed" ? "直接接続できません" : state;
+  $("#connectionPill").dataset.state = connected ? "connected" : "offline";
+  $("#iceState").textContent = state;
+  if (detail) ui.status.textContent = detail;
+}
+function setDiagnostic(id, value) {
+  const node = $(id);
+  if (node) node.textContent = value;
+}
+function updateButtons() {
+  ui.connect.disabled = !pairing || !!session;
+  ui.stop.disabled = !session;
+  ui.connect.textContent = session ? "接続中" : "接続";
 }
 
-export function validateControlMessage(message, {
-  sessionId,
-  now = Date.now(),
-  maxBytes = MAX_MESSAGE_BYTES
-} = {}) {
-  if (!message || typeof message !== "object" || Array.isArray(message)) return { ok: false, reason: "invalid-object" };
-  let encoded;
-  try { encoded = JSON.stringify(message); } catch { return { ok: false, reason: "not-serializable" }; }
-  if (typeof encoded !== "string" || new TextEncoder().encode(encoded).byteLength > maxBytes) return { ok: false, reason: "too-large" };
-  if (message.v !== PROTOCOL_VERSION) return { ok: false, reason: "version" };
-  if (typeof message.id !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(message.id)) return { ok: false, reason: "id" };
-  if (typeof message.sessionId !== "string" || message.sessionId.length < 4 || message.sessionId.length > 128) return { ok: false, reason: "session" };
-  if (sessionId && message.sessionId !== sessionId) return { ok: false, reason: "stale-session" };
-  if (!Number.isSafeInteger(message.seq) || message.seq < 1) return { ok: false, reason: "sequence" };
-  if (!Number.isFinite(message.issuedAt) || !Number.isFinite(message.expiresAt) ||
-      message.issuedAt > now + 5_000 || message.expiresAt <= now ||
-      message.expiresAt <= message.issuedAt || message.expiresAt - message.issuedAt > 30_000) {
-    return { ok: false, reason: "time-window" };
-  }
-  if (!ALLOWED_TYPES.has(message.type)) return { ok: false, reason: "type" };
-  const p = message.payload ?? {};
-  if (!p || typeof p !== "object" || Array.isArray(p)) return { ok: false, reason: "payload" };
-  if (message.type === "touch.tap") {
-    if (![p.x, p.y].every(Number.isFinite) || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return { ok: false, reason: "coordinates" };
-    if (!Number.isInteger(p.durationMs) || p.durationMs < 20 || p.durationMs > 1000) return { ok: false, reason: "duration" };
-  }
-  if (message.type === "touch.swipe") {
-    if (![p.x1, p.y1, p.x2, p.y2].every(Number.isFinite) || [p.x1, p.y1, p.x2, p.y2].some(v => v < 0 || v > 1)) return { ok: false, reason: "coordinates" };
-    if (!Number.isInteger(p.durationMs) || p.durationMs < 40 || p.durationMs > 5000) return { ok: false, reason: "duration" };
-  }
-  if ((message.type === "device.ping" || message.type === "session.stop") && Object.keys(p).length !== 0) {
-    return { ok: false, reason: "unexpected-payload" };
-  }
-  return { ok: true };
-}
-
-export function formatBytes(value) {
-  const bytes = Number.isFinite(value) && value > 0 ? value : 0;
-  return bytes < 1_000_000
-    ? `${(bytes / 1_000).toFixed(1)} KB`
-    : `${(bytes / 1_000_000).toFixed(2)} MB`;
-}
-
-function sdpContainsRelay(sdp = "") {
-  return String(sdp).split(/\r?\n/).some(line => /^a=candidate:/i.test(line) && isRelayCandidate(line.slice(2)));
-}
-
-export class DirectPeer {
-  constructor({ onState = () => {}, onStream = () => {}, onData = () => {} } = {}) {
-    this.onState = onState;
-    this.onStream = onStream;
-    this.onData = onData;
-    this.pc = null;
-    this.channel = null;
-    this.sessionId = null;
-    this.closed = true;
-    this.lastInboundSequence = 0;
-    this.lastOutboundSequence = 0;
-    this.inboundIds = new Set();
-    this.outboundIds = new Set();
-  }
-
-  createPeer(sessionId) {
-    if (typeof sessionId !== "string" || sessionId.length < 4 || sessionId.length > 128) {
-      throw new TypeError("Invalid session ID");
+function createSession() {
+  session = new DirectRemoteSession({
+    pairing,
+    onState: (state, detail) => {
+      setStatus(state, detail);
+      updateButtons();
+    },
+    onStream: stream => {
+      ui.video.srcObject = stream;
+      ui.frame.dataset.live = "true";
+      ui.video.play().catch(() => {});
+    },
+    onDataState: value => setDiagnostic("#dataState", value),
+    onStats: stats => {
+      if (stats.width && stats.height) $("#resolutionText").textContent = stats.width + " × " + stats.height;
+      $("#fpsText").textContent = stats.fps ? stats.fps.toFixed(0) + " fps" : "— fps";
+      $("#bitrateText").textContent = stats.mbps ? stats.mbps.toFixed(2) + " Mbps" : "— Mbps";
+      $("#rttText").textContent = stats.rttMs == null ? "— ms" : stats.rttMs.toFixed(0) + " ms";
+      $("#sessionBytes").textContent = stats.totalBytes == null ? "—" : (stats.totalBytes / 1000000).toFixed(2) + " MB";
+      setDiagnostic("#candidateType", stats.candidateType || "—");
+      setDiagnostic("#ipFamily", stats.ipFamily || "—");
+      setDiagnostic("#packetLoss", stats.packetLoss == null ? "—" : stats.packetLoss.toFixed(2) + "%");
+      setDiagnostic("#reconnectCount", String(stats.reconnects || 0));
     }
-    this.close();
-    this.sessionId = sessionId;
-    this.closed = false;
-    this.lastInboundSequence = 0;
-    this.lastOutboundSequence = 0;
-    this.inboundIds.clear();
-    this.outboundIds.clear();
-    this.pc = new RTCPeerConnection({
-      iceServers: [{ urls: ["stun:stun.l.google.com:19302"] }],
-      iceTransportPolicy: "all",
-      bundlePolicy: "max-bundle"
+  });
+}
+
+async function connect() {
+  if (!pairing || session) return;
+  createSession();
+  ui.connect.disabled = true;
+  ui.auth.textContent = "認証中";
+  setStatus("Ably接続中", "短期トークンを取得しています…");
+  try {
+    await session.connect();
+    ui.auth.textContent = "認証済み";
+    ui.stop.disabled = false;
+    ui.status.textContent = "接続要求を送信しました。Android側で画面共有を許可してください。";
+  } catch (error) {
+    ui.auth.textContent = "認証失敗";
+    ui.status.textContent = "接続できません: " + error.message;
+    session.close();
+    session = null;
+    setStatus("未接続");
+    updateButtons();
+  }
+}
+
+function disconnect() {
+  if (!session) return;
+  session.close();
+  session = null;
+  ui.video.srcObject = null;
+  ui.frame.dataset.live = "false";
+  ui.auth.textContent = "未接続";
+  setStatus("未接続");
+  updateButtons();
+}
+
+function normalizePoint(clientX, clientY) {
+  const rect = ui.frame.getBoundingClientRect();
+  const videoWidth = ui.video.videoWidth;
+  const videoHeight = ui.video.videoHeight;
+  if (!videoWidth || !videoHeight) return null;
+  const scale = Math.min(rect.width / videoWidth, rect.height / videoHeight);
+  const renderedWidth = videoWidth * scale;
+  const renderedHeight = videoHeight * scale;
+  const offsetX = rect.left + (rect.width - renderedWidth) / 2;
+  const offsetY = rect.top + (rect.height - renderedHeight) / 2;
+  const x = (clientX - offsetX) / renderedWidth;
+  const y = (clientY - offsetY) / renderedHeight;
+  return x < 0 || x > 1 || y < 0 || y > 1 ? null : { x, y };
+}
+
+function pointerDown(event) {
+  if (!session || !ui.video.videoWidth) return;
+  const point = normalizePoint(event.clientX, event.clientY);
+  if (!point) return;
+  ui.frame.setPointerCapture(event.pointerId);
+  pointerMap.set(event.pointerId, { start: point, current: point, at: performance.now(), moved: false });
+  if (pointerMap.size === 2) pinchStart = Array.from(pointerMap.values()).map(item => item.current);
+}
+
+function pointerMove(event) {
+  const item = pointerMap.get(event.pointerId);
+  if (!item) return;
+  const point = normalizePoint(event.clientX, event.clientY);
+  if (!point) return;
+  item.current = point;
+  if (Math.hypot(point.x - item.start.x, point.y - item.start.y) > 0.012) item.moved = true;
+}
+
+function pointerUp(event) {
+  const item = pointerMap.get(event.pointerId);
+  if (!item || !session) return;
+  const duration = Math.max(40, Math.min(1500, Math.round(performance.now() - item.at)));
+  if (pointerMap.size === 2 && pinchStart) {
+    const others = Array.from(pointerMap.entries()).filter(([id]) => id !== event.pointerId);
+    if (others.length) {
+      const other = others[0][1];
+      session.sendControl("touch.pinch", {
+        x1: pinchStart[0].x, y1: pinchStart[0].y,
+        x2: pinchStart[1].x, y2: pinchStart[1].y,
+        x1b: item.current.x, y1b: item.current.y,
+        x2b: other.current.x, y2b: other.current.y,
+        durationMs: Math.max(80, Math.min(2500, duration))
+      });
+    }
+    pinchStart = null;
+  } else if (item.moved) {
+    session.sendControl("touch.swipe", {
+      x1: item.start.x, y1: item.start.y, x2: item.current.x, y2: item.current.y,
+      durationMs: Math.max(40, Math.min(5000, duration))
     });
-    this.channel = this.pc.createDataChannel("remote-control-v1", { ordered: true });
-    this.channel.addEventListener("open", () => this.onState("data-open"));
-    this.channel.addEventListener("close", () => this.onState("data-closed"));
-    this.channel.addEventListener("message", event => this.#handleIncoming(event.data));
-    this.pc.addEventListener("track", event => {
-      if (event.streams?.[0]) this.onStream(event.streams[0]);
+  } else {
+    session.sendControl("touch.tap", {
+      x: item.current.x, y: item.current.y, durationMs: duration
     });
-    this.pc.addEventListener("iceconnectionstatechange", () => this.onState(this.pc?.iceConnectionState ?? "closed"));
-    this.pc.addEventListener("icecandidate", event => {
-      if (event.candidate && isRelayCandidate(event.candidate.candidate)) {
-        this.onState("relay-candidate-rejected");
-        return;
-      }
-      // Forward non-relay candidates through the selected signaling adapter.
-    });
-    return this.pc;
   }
-
-  async createOffer() {
-    if (!this.pc || this.closed) throw new Error("Peer not initialized");
-    const offer = await this.pc.createOffer();
-    await this.pc.setLocalDescription(offer);
-    return offer;
-  }
-
-  async setRemoteDescription(description) {
-    if (!this.pc || this.closed) throw new Error("Peer not initialized");
-    if (!description || typeof description.sdp !== "string" || sdpContainsRelay(description.sdp)) {
-      this.onState("relay-candidate-rejected");
-      throw new Error("Remote SDP contains a relay candidate or is invalid");
-    }
-    return this.pc.setRemoteDescription(description);
-  }
-
-  async addRemoteCandidate(candidate) {
-    if (!this.pc || this.closed) throw new Error("Peer not initialized");
-    if (candidate?.candidate && isRelayCandidate(candidate.candidate)) {
-      this.onState("relay-candidate-rejected");
-      return false;
-    }
-    await this.pc.addIceCandidate(candidate);
-    return true;
-  }
-
-  send(message) {
-    if (!this.channel || this.channel.readyState !== "open" || this.closed) return false;
-    const result = validateControlMessage(message, { sessionId: this.sessionId });
-    if (!result.ok || message.seq <= this.lastOutboundSequence || this.outboundIds.has(message.id)) return false;
-    this.channel.send(JSON.stringify(message));
-    this.lastOutboundSequence = message.seq;
-    this.outboundIds.add(message.id);
-    if (this.outboundIds.size > 256) this.outboundIds.delete(this.outboundIds.values().next().value);
-    return true;
-  }
-
-  #handleIncoming(raw) {
-    if (typeof raw !== "string") {
-      this.onState("message-rejected:binary-not-supported");
-      return;
-    }
-    let message;
-    try { message = JSON.parse(raw); } catch {
-      this.onState("message-rejected:invalid-json");
-      return;
-    }
-    const result = validateControlMessage(message, { sessionId: this.sessionId });
-    if (!result.ok || message.seq <= this.lastInboundSequence || this.inboundIds.has(message.id)) {
-      this.onState(`message-rejected:${result.ok ? "replay" : result.reason}`);
-      return;
-    }
-    this.lastInboundSequence = message.seq;
-    this.inboundIds.add(message.id);
-    if (this.inboundIds.size > 256) this.inboundIds.delete(this.inboundIds.values().next().value);
-    this.onData(message);
-  }
-
-  close() {
-    this.closed = true;
-    try { this.channel?.close(); } catch {}
-    try { this.pc?.close(); } catch {}
-    this.channel = null;
-    this.pc = null;
-    this.sessionId = null;
-    this.onState("closed");
-  }
+  pointerMap.delete(event.pointerId);
 }
 
-function initUi() {
-  const pill = document.querySelector("#connectionPill");
-  const connectionText = document.querySelector("#connectionText");
-  const frame = document.querySelector("#screenFrame");
-  const video = document.querySelector("#remoteVideo");
-  const emptyState = document.querySelector("#emptyState");
-  const setStatus = state => {
-    const connected = state === "connected" || state === "completed" || state === "data-open";
-    pill.dataset.state = connected ? "connected" : "offline";
-    connectionText.textContent = connected ? "接続中" : state === "relay-candidate-rejected" ? "中継候補を拒否" : "未接続";
-    document.querySelector("#iceState").textContent = state;
+function pointerCancel(event) {
+  pointerMap.delete(event.pointerId);
+  pinchStart = null;
+}
+
+ui.frame.addEventListener("pointerdown", pointerDown);
+ui.frame.addEventListener("pointermove", pointerMove);
+ui.frame.addEventListener("pointerup", pointerUp);
+ui.frame.addEventListener("pointercancel", pointerCancel);
+
+ui.text.addEventListener("compositionstart", () => { composing = true; });
+ui.text.addEventListener("compositionend", event => {
+  composing = false;
+  if (event.data) session?.sendControl("text.commit", { text: event.data });
+  ui.text.value = "";
+  skipNextInput = true;
+});
+ui.text.addEventListener("input", event => {
+  if (composing || event.isComposing) return;
+  if (skipNextInput) {
+    skipNextInput = false;
+    return;
+  }
+  const value = ui.text.value;
+  if (value) session?.sendControl("text.commit", { text: value });
+  ui.text.value = "";
+});
+ui.text.addEventListener("keydown", event => {
+  const keys = {
+    Enter: "ENTER", Backspace: "BACKSPACE", Tab: "TAB", Escape: "ESCAPE",
+    ArrowLeft: "LEFT", ArrowRight: "RIGHT", ArrowUp: "UP", ArrowDown: "DOWN",
+    Home: "HOME", End: "END", Delete: "DELETE"
   };
-  video.addEventListener("loadedmetadata", () => {
-    frame.dataset.live = "true";
-    document.querySelector("#resolutionText").textContent = `${video.videoWidth} × ${video.videoHeight}`;
-    emptyState.hidden = true;
-  });
-  video.addEventListener("emptied", () => {
-    frame.dataset.live = "false";
-    emptyState.hidden = false;
-  });
-  setStatus("未開始");
-  if ("serviceWorker" in navigator && location.protocol === "https:") {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  if (keys[event.key]) {
+    event.preventDefault();
+    session?.sendControl("key.send", { key: keys[event.key] });
   }
-  window.remoteUi = { setStatus };
+});
+
+ui.quality.addEventListener("change", () => {
+  const parts = ui.quality.value.split(":").map(Number);
+  session?.sendControl("settings.quality", { longSide: parts[0], fps: parts[1] });
+});
+ui.connect.addEventListener("click", connect);
+ui.stop.addEventListener("click", disconnect);
+window.addEventListener("pagehide", disconnect);
+
+pairing = parsePairingUrl();
+if (pairing) {
+  updateButtons();
+  setStatus("接続準備完了", "ペアリング情報を読み込みました。接続を開始します。");
+  connect();
+} else {
+  ui.status.textContent = "Androidアプリで表示したQRコードを読み取ってください。";
+  updateButtons();
+  setStatus("ペアリング待ち");
 }
 
-if (typeof document !== "undefined") initUi();
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
