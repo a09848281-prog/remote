@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">Remote</string>
     <string name="accessibility_service_label">Remote gesture control</string>
-    <string name="accessibility_service_description">Performs explicit tap and swipe gestures requested by the paired browser during an authorized session. It does not read window content.</string>
+    <string name="accessibility_service_description">Performs explicit tap, swipe and pinch gestures requested by the paired browser during an authorized session. It does not read window content.</string>
+    <string name="remote_ime_label">Remote keyboard</string>
 </resources>
