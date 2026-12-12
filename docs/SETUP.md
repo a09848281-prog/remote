@@ -120,9 +120,16 @@ Code.gsを修正しただけでは公開中のWebアプリに反映されない�
 2. **Build and deployment** の Source は **GitHub Actions** を選びます。
 3. 保存します。
 
-このリポジトリにはPages用Workflowがあります。WorkflowがPagesの有効化を自動実行しますが、GitHub側の権限設定で失敗した場合は、この画面で手動設定してください。
+このリポジトリにはPages用Workflowがあります。ただしGitHub Actionsの実行トークンからPagesサイト自体を新規作成する権限は付与されていないため、初回だけこの画面で本人が手動設定してください。
 
-### 3-3. 自動ビルドと公開
+### 3-3. APKの常設ダウンロード（GitHub Releases）
+
+GitHub ActionsがmainブランチのAPKビルドに成功すると、GitHub Releasesの `remote-latest` にAPKとSHA-256ファイルを自動アップロードします。ここはPagesの有効化とは独立しているため、Pages設定前でもAPKを取得できます。
+
+- APK: https://github.com/a09848281-prog/remote/releases/download/remote-latest/Remote-latest.apk
+- SHA-256: https://github.com/a09848281-prog/remote/releases/download/remote-latest/Remote-latest.apk.sha256
+
+### 3-4. 自動ビルドとPages公開
 mainへ更新が入るとGitHub Actionsが次を実行します。
 
 - Node.jsテスト
@@ -135,18 +142,20 @@ mainへ更新が入るとGitHub Actionsが次を実行します。
 
 成功したWorkflowは緑色のチェックになります。APKはActionsの一時Artifactではなく、Pagesに配置されるため、公開後はブラウザから直接ダウンロードできます。
 
-### 3-4. 公開URL
+### 3-5. 公開URL
 公開が成功した後のWeb URL：
 
 `https://a09848281-prog.github.io/remote/`
 
-直接APKダウンロード：
+Pages上のAPKミラー：
 
 `https://a09848281-prog.github.io/remote/download/Remote-latest.apk`
 
 APKのSHA-256チェックサム：
 
 `https://a09848281-prog.github.io/remote/download/Remote-latest.apk.sha256`
+
+普段使う直接ダウンロードリンクは前項のGitHub Releases URLです。
 
 GitHub Pagesの初回有効化や公開反映には、リポジトリ設定とGitHubの処理時間が必要です。公開Workflowが失敗した場合はActionsのDeploy Web and Android APK to GitHub Pagesを開き、最初のエラーを確認してください。
 
@@ -184,7 +193,7 @@ GitHub ActionsのAPKはデバッグ署名版です。配布先を広げる場合
 
 ## 4. Android APKのインストール
 
-1. 上記の直接APK URLをAndroidのブラウザで開きます。
+1. 上記のGitHub Releases APK URLをAndroidのブラウザで開きます。
 2. `Remote-latest.apk` をダウンロードします。
 3. ダウンロードしたAPKを開きます。
 4. Androidから「この提供元のアプリを許可」の確認が出た場合は、ブラウザに限って必要な範囲で許可します。
