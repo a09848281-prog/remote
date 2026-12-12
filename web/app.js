@@ -3,7 +3,7 @@ export const MAX_MESSAGE_BYTES = 16 * 1024;
 const ALLOWED_TYPES = new Set(["touch.tap", "touch.swipe", "device.ping", "session.stop"]);
 
 export function isRelayCandidate(candidateLine = "") {
-  return /(?:^|\\s)typ\\s+relay(?:\\s|$)/i.test(String(candidateLine));
+  return /(?:^|\s)typ\s+relay(?:\s|$)/i.test(String(candidateLine));
 }
 
 export function validateControlMessage(message, {
@@ -50,7 +50,7 @@ export function formatBytes(value) {
 }
 
 function sdpContainsRelay(sdp = "") {
-  return String(sdp).split(/\\r?\\n/).some(line => /^a=candidate:/i.test(line) && isRelayCandidate(line.slice(2)));
+  return String(sdp).split(/\r?\n/).some(line => /^a=candidate:/i.test(line) && isRelayCandidate(line.slice(2)));
 }
 
 export class DirectPeer {
