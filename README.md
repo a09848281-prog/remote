@@ -1,61 +1,37 @@
 # Remote — Android Web Remote Control
 
-Android 端末を、本人が明示的に許可したセッションに限って、ブラウザから遠隔表示・操作するためのプロジェクトです。
+Android端末の画面をWebRTC直接P2Pでブラウザへ配信し、DataChannelでタッチ操作を返す開発プロジェクトです。
 
-> **開発初期段階です。** 現時点のリポジトリは設計・UI・プロトコルの土台です。まだ端末間接続、QRペアリング、遠隔タッチ、画面映像配信を完成品として提供していません。実機で検証していない機能を「動作済み」と扱いません。
+## Download
+GitHub Pagesで公開されたAPK（初回Pages設定後）：
+- Direct APK: https://a09848281-prog.github.io/remote/download/Remote-latest.apk
+- SHA-256: https://a09848281-prog.github.io/remote/download/Remote-latest.apk.sha256
+- Web/PWA: https://a09848281-prog.github.io/remote/
 
-## リポジトリ
-- Android APK: `android/`
-- Web/PWA: `web/`
-- 仕様・設計: `docs/`
-- セキュリティと接続の契約: `protocol/`
+## Components
+- Android: Kotlin / MediaProjection / WebRTC
+- Browser: JavaScript ES modules / PWA
+- Signaling: Ably Pub/Sub
+- Authentication and pairing: Google Apps Script
+- Hosting and CI: GitHub Pages / GitHub Actions
+- Media and control: direct WebRTC P2P / DataChannel
 
-## 絶対条件
-- Root不要。Android OSの権限・同意・保護を回避しない。
-- 画面映像・音声・操作データは、接続成立後にWebRTC P2Pで送信する。
-- TURN / SFU / VPS / 自前リレーを実装しない。直接接続に失敗した場合は失敗理由を表示し、リレーへフォールバックしない。
-- シグナリングはメディア・操作通信と分離する。シグナリングサービスは未確定で、ブラウザへ秘密APIキーを埋め込まない。
-- 録画・録音・スクリーンショット保存は実装しない。
-- ペアリングはユーザーがAndroid側で確認する。登録解除・緊急切断を提供する。
-- 既存リポジトリは変更しない。
+## Quick setup
+1. AblyでPub/Subアプリと `remote:*` のpublish/subscribeのみのAPI Keyを作成。
+2. `gas/Code.gs` をGASに貼り、Script Propertiesに `ABLY_API_KEY` を保存。
+3. GASをWebアプリとしてデプロイ（実行者: 自分、アクセス: 全員）。
+4. GitHub Settings → Pages → Source: GitHub Actions。
+5. Actionsの公開Workflowが成功したらAPKのURLからダウンロード。
+6. AndroidでGAS URLとPages URLを設定し、QRコードからペアリング。
 
-## 技術方針（初期値）
-| 領域 | 方針 |
-|---|---|
-| Android | Kotlin / Android SDK、min API 26、target API 35 |
-| 画面取得 | MediaProjection。セッションごとのOS同意を必須にする |
-| 操作 | AccessibilityServiceのdispatchGestureを、明示的なユーザー有効化後に限定して利用 |
-| 映像・音声・操作 | WebRTC。操作チャンネルはDataChannel |
-| ネットワーク | STUN + ICE + Trickle ICE。TURN候補を設定しない |
-| Web | 小さなES module構成、PWA対応の基盤 |
-| シグナリング | 未決定。抽象インターフェースとサービス固有実装を分離 |
-| 認証 | 短命・一回限りのQRトークン。長期秘密をQRに含めない |
+詳細は [docs/SETUP.md](docs/SETUP.md) を参照してください。
 
-## Android制限
-1. MediaProjectionは各セッションでユーザー同意が必要です。Android 14以降は投影トークンの再利用に制限があります。
-2. AccessibilityServiceは、任意のアプリ内操作を完全に保証するAPIではありません。
-3. ロック画面、セキュアウィンドウ、DRM等の保護コンテンツは取得・操作できない場合があります。
-4. Android 14以降のForeground Serviceは用途別タイプ・権限・起動条件を満たす必要があります。
-5. ブラウザの自動再接続だけで、停止済みAPKやユーザー操作が必要な権限を復旧させることはできません。
+## Safety and transport constraints
+- Android側で画面共有のOS同意が必要です。
+- Remote gesture controlはユーザー補助設定で手動有効化が必要です。
+- TURN / SFU / VPS / media relayは使いません。直接接続が成立しないネットワークでは接続できません。
+- AblyはペアリングとSDP/ICEシグナリング用です。映像・音声・操作はAblyを通りません。
+- 録画・録音・スクリーンショット保存をしません。
 
-## ビルド
-- Web: ルートで `npm test`。HTTPSまたはlocalhostで `web/` を配信。
-- Android: Android Studioで `android/` を開き、Gradle同期後にビルド。
-- 詳細: [docs/BUILD.md](docs/BUILD.md)
-
-## 機能ステータス
-- [x] 初期仕様・設計監査ドキュメント
-- [x] Web UIの土台と接続状態表示
-- [x] Android APKの初期構成とユーザー補助機能の説明画面
-- [x] DataChannelメッセージ検証の初期テスト
-- [ ] 認証付きシグナリング
-- [ ] QRペアリングとブラウザ信頼登録
-- [ ] WebRTC直接接続（実機ネットワーク試験）
-- [ ] MediaProjection映像トラック
-- [ ] AccessibilityService操作ブリッジ
-- [ ] 日本語IME入力経路
-- [ ] 双方向音声
-- [ ] 月間通信量の永続化と上限処理
-- [ ] Android実機での長時間・ネットワーク切替試験
-
-詳細は [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)、[docs/BUG_AUDIT_20.md](docs/BUG_AUDIT_20.md)、[docs/SPEC.md](docs/SPEC.md) を参照してください。
+## Development status
+CI compile success is not the same as verified real-device connectivity. Validate Android media projection, touch behavior, ICE traversal and stability on real devices and different networks before treating it as a production release.
