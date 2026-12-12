@@ -1,84 +1,214 @@
-# Remote v0.2 セットアップ手順
+# Remote — セットアップ手順（日本語）
 
-このリポジトリはAndroid側の画面共有許可を必要とし、ブラウザの要求だけで共有を開始しません。
+この文書は、Ably / Google Apps Script / GitHub Pages / Android APKを初めて設定する順番に並べています。
 
-## 全体の順番
-1. Ably Pub/Subを作成しAPI Keyを用意
-2. GAS認証APIをデプロイ
-3. GitHub Pagesを公開
-4. GitHub ActionsでAPKをビルド
-5. AndroidにインストールしてGAS/Web URLを登録
-6. QRを読み取り、Web側から接続要求
-7. Android側で画面共有を明示的に許可
+## 最初に確認するもの
 
-## 1. Ably
-1. Ably Dashboardでアプリを作成。
-2. Pub/Subを選択。
-3. API Keysでキーを作成。
-4. remote:* のpublish/subscribeだけを許可。
-5. API Key全文を控えます。Android APKやWebへ埋め込まないでください。
-6. gas/SETUP.md に従ってGASへ登録します。
+- GitHubアカウントとリポジトリ `a09848281-prog/remote`
+- Ablyアカウント
+- Googleアカウント
+- Android端末（Android 8.0以降）
+- 接続操作用のPC / iPad / 別スマートフォン
 
-## 2. GAS
-1. https://script.google.com/ で新規プロジェクトを作成。
-2. gas/Code.gs を貼り付けます。
-3. Script Propertiesに ABLY_API_KEY を登録。
-4. Webアプリとしてデプロイ。実行ユーザー「自分」、アクセス「全員」。
-5. /exec で終わるURLをAndroidアプリへ設定します。
-6. GAS_EXEC_URL?op=health が ok:true を返すことを確認します。
+このプロジェクトは画面共有を開始するときAndroid OSの許可を求めます。Androidの画面共有確認を遠隔から回避する機能ではありません。
 
-## 3. GitHub Pages
-1. GitHubで a09848281-prog/remote を開きます。
-2. Settings → Pages。
-3. SourceをGitHub Actionsにします。
-4. Pages用Actionsが成功したら、URLは https://a09848281-prog.github.io/remote/ です。
+## 1. Ablyのセットアップ
 
-## 4. APK
-1. GitHubのActionsを開き、最新のCI実行を開きます。
-2. android-debug-build が成功していることを確認。
-3. Artifactsの remote-debug-apk をダウンロードしてZIPを展開。
-4. app-debug.apk をAndroidへ転送してインストールします。
-5. Android Studioを使う場合は android/ を開き、JDK 17で同期し、app:assembleDebug を実行します。
+### 1-1. アプリ作成
+1. [Ably Dashboard](https://ably.com/accounts) を開きます。
+2. アプリを新規作成します。
+3. 製品選択で **Pub/Sub** を選びます。
+4. アプリのダッシュボードを開きます。
 
-## 5. Android初回設定
-1. Remoteを起動。
-2. GAS URLに /exec のURLを入力。
-3. Web URLにGitHub Pages URLを入力。
-4. 「接続待機を開始・QR表示」を押す。
-5. Foreground Service通知が出ることを確認。
-6. 表示されたQRコードを、接続側PC/iPad/スマートフォンの標準カメラで読み取ります。
-7. ブラウザにRemoteが開いたら、接続要求をAndroidが受信します。
-8. Androidに戻り「画面共有を許可して接続」を押します。
-9. Androidの画面共有ダイアログを確認し、明示的に開始します。
+### 1-2. API Key作成
+1. 左メニューの **API Keys** を開きます。
+2. **Create New API Key** を選びます。
+3. 名前は `Remote-GAS-Broker` など、用途が分かる名前にします。
+4. Capabilityを次のように制限します。
 
-## 6. タッチとキーボード
-- Web画面のタップ・ドラッグはAndroidへのタップ・スワイプとして送信します。
-- 2本指ピンチはユーザー補助サービスの複数ストロークとして送ります。アプリ/OSによって再現できない場合があります。
-- タッチ操作を使う場合はAndroidの「設定 → ユーザー補助」でRemote gesture controlを手動で有効にします。
-- キーボード入力を使う場合はAndroidの「設定 → システム → キーボード」等からRemote keyboardを有効化し、現在のIMEとして選択します。
-- 日本語IMEの候補ウィンドウ、予測変換、アプリ固有の入力画面は端末とアプリに依存します。
-
-## 7. 直接P2Pネットワークの制限
-- Ablyはペアリング・SDP/ICEシグナリングのみ。
-- 画面映像はWebRTCの直接P2P。
-- STUNのみ。TURN/SFU/VPS/自前リレーは使用しません。
-- UDP遮断、対称型NAT、一部の企業/学校/ホテルWi-Fiでは接続できない場合があります。
-- 直接接続に失敗しても中継へ切り替えません。
-- VPNやWi-Fi/モバイル切替後は、Android側から画面共有を再開始する必要がある場合があります。
-
-## 8. リアルタイム性能の設定
-まず720p/30fps相当で動作確認します。端末温度・電池・回線帯域を見ながら、必要に応じて解像度を下げます。60fpsや1080pは端末のHWエンコーダ、ブラウザのデコーダ、ネットワーク帯域に依存します。
-
-## 9. トラブルシューティング
-| 症状 | 確認内容 |
+| 項目 | 設定 |
 |---|---|
-| QRが開かない | GitHub Pages URL、QRの2分有効期限 |
-| 認証エラー | GAS /exec URL、ABLY_API_KEY、Ably capability |
-| 接続要求がAndroidに来ない | Foreground通知、ネットワーク接続、Ablyチャンネル権限 |
-| 画面が黒い | MediaProjection同意、Android画面共有インジケーター、FLAG_SECURE |
-| タッチが動かない | Remote gesture controlが手動で有効か |
-| 文字が入力されない | Remote keyboardが有効で現在のIMEに選択されているか |
-| ICE failed | UDP/NAT制限。TURN禁止のためその回線では接続不可の場合あり |
+| Resource | `remote:*` |
+| Publish | ON |
+| Subscribe | ON |
+| Presence | OFF |
+| History | OFF |
+| Push Admin | OFF |
+| その他 | OFF |
 
-## 現時点の未実装
-この開発段階では、双方向音声、月間通信量の永続化と上限停止、複数ブラウザの同時閲覧/操作権移譲、バックグラウンド再接続の完全自動化は未完成です。ビルド成功と実機での通信成功は別々に確認します。
+5. キーを作成して、キー全文をコピーします。
+
+キーの形式は概ね `アプリID.キーID:シークレット` です。**シークレット部分をGitHub、HTML、APK、チャットへ貼り付けないでください。** このキーは後のGASスクリプトプロパティだけに保存します。
+
+### 1-3. Ablyについて
+- AblyはペアリングとWebRTCの接続情報（Offer / Answer / ICE候補）の交換に使います。
+- 映像・音声・タッチ操作はAblyに送りません。
+- Ably SDKはWeb側でPub/Sub Device SDK、Android側でPub/Sub Device SDKを使用します。
+- 月間アクティブユーザー料金のアカウントでは、各Device接続にclientIdが必要です。現在は端末ごとに固定clientIdを与える実装です。<https://ably.com/docs/pub-sub/api/javascript/realtime/realtime-client>
+
+## 2. Google Apps Script（GAS）のセットアップ
+
+### 2-1. プロジェクト作成
+1. [Google Apps Script](https://script.google.com/) を開きます。
+2. **新しいプロジェクト**を押します。
+3. プロジェクト名を `Remote Pairing API` にします。
+4. 最初からある `コード.gs` の内容を消します。
+5. GitHubリポジトリ内の `gas/Code.gs` を開き、全文を貼り付けます。
+
+### 2-2. Ably API Keyを安全に登録
+1. GAS画面左側の歯車アイコン **プロジェクトの設定** を開きます。
+2. **スクリプト プロパティ**までスクロールします。
+3. **スクリプト プロパティを追加**を押します。
+4. 次の1項目を追加します。
+
+| プロパティ | 値 |
+|---|---|
+| `ABLY_API_KEY` | AblyでコピーしたAPI Key全文 |
+
+5. 保存します。
+
+**API KeyをCode.gsに直接書かないでください。**
+
+### 2-3. GASをWebアプリとしてデプロイ
+1. 右上の **デプロイ** → **新しいデプロイ**。
+2. 種類の歯車から **ウェブアプリ**を選択。
+3. 説明は `Remote Auth API v1` とします。
+4. 実行ユーザーは **自分**。
+5. アクセスできるユーザーは **全員**。
+6. **デプロイ**を押します。
+7. Googleの権限確認画面が出た場合は、内容を確認して承認します。
+8. 表示されたWebアプリURLをコピーします。URL末尾が `/exec` であることを確認します。
+
+### 2-4. GASの動作確認
+ブラウザで次を開きます。
+
+```text
+GAS_WEB_APP_URL?op=health
+```
+
+成功すると次のようなJSONが表示されます。
+
+```json
+{"ok":true,"service":"Remote Pairing API","version":"1.0.0"}
+```
+
+`ok:true` にならない場合は、ABLY_API_KEYの登録、Webアプリの公開設定、URL末尾の `/exec` を確認します。
+
+### 2-5. GAS更新時
+Code.gsを修正しただけでは公開中のWebアプリに反映されない場合があります。
+
+1. **デプロイ** → **デプロイを管理**。
+2. 既存デプロイの鉛筆アイコン。
+3. バージョンを **新バージョン**にする。
+4. **デプロイ**。
+5. 同じ `/exec` URLで再度healthを確認します。
+
+## 3. GitHubとGitHub Pagesのセットアップ
+
+### 3-1. リポジトリ
+使うリポジトリは次です。
+
+`https://github.com/a09848281-prog/remote`
+
+1. GitHubでリポジトリを開きます。
+2. **Settings** → **Actions** → **General**。
+3. Actionsが無効になっている場合は、許可する設定にします。
+4. Workflowが `main` ブランチで実行できるようにします。
+
+### 3-2. GitHub Pages
+1. リポジトリの **Settings** → **Pages** を開きます。
+2. **Build and deployment** の Source は **GitHub Actions** を選びます。
+3. 保存します。
+
+このリポジトリにはPages用Workflowがあります。WorkflowがPagesの有効化を自動実行しますが、GitHub側の権限設定で失敗した場合は、この画面で手動設定してください。
+
+### 3-3. 自動ビルドと公開
+mainへ更新が入るとGitHub Actionsが次を実行します。
+
+- Node.jsテスト
+- Android APKのコンパイル
+- Pages用APKの生成
+- Web/PWAとAPKの公開
+
+確認場所：
+`https://github.com/a09848281-prog/remote/actions`
+
+成功したWorkflowは緑色のチェックになります。APKはActionsの一時Artifactではなく、Pagesに配置されるため、公開後はブラウザから直接ダウンロードできます。
+
+### 3-4. 公開URL
+公開が成功した後のWeb URL：
+
+`https://a09848281-prog.github.io/remote/`
+
+直接APKダウンロード：
+
+`https://a09848281-prog.github.io/remote/download/Remote-latest.apk`
+
+APKのSHA-256チェックサム：
+
+`https://a09848281-prog.github.io/remote/download/Remote-latest.apk.sha256`
+
+GitHub Pagesの初回有効化や公開反映には、リポジトリ設定とGitHubの処理時間が必要です。公開Workflowが失敗した場合はActionsのDeploy Web and Android APK to GitHub Pagesを開き、最初のエラーを確認してください。
+
+## 4. Android APKのインストール
+
+1. 上記の直接APK URLをAndroidのブラウザで開きます。
+2. `Remote-latest.apk` をダウンロードします。
+3. ダウンロードしたAPKを開きます。
+4. Androidから「この提供元のアプリを許可」の確認が出た場合は、ブラウザに限って必要な範囲で許可します。
+5. インストールを完了し、Remoteを起動します。
+
+Play Protect等の警告が出た場合は、提供元とAPKのSHA-256を確認してください。出所を確認できないAPKをインストールしないでください。
+
+## 5. Androidで接続待機を開始
+
+1. Remoteを起動します。
+2. GAS URLへ `/exec` で終わるURLを入力します。
+3. Web URLへ `https://a09848281-prog.github.io/remote/` を入力します。
+4. **接続待機を開始・QR表示**を押します。
+5. 通知欄にRemoteの待機通知が出ていることを確認します。
+6. 画面にQRコードが表示されます。
+
+## 6. PC / iPad / 別スマートフォンから接続
+
+1. Androidに表示されたQRを、接続側の標準カメラで読み取ります。
+2. RemoteのWebページが開き、最初のブラウザ登録が行われます。
+3. Android側に接続要求が届いたことを確認します。
+4. Androidへ戻ります。
+5. **画面共有を許可して接続**を押します。
+6. Android OSの画面共有確認ダイアログを確認し、許可します。
+7. Web画面にAndroidの画面が表示されることを確認します。
+
+タッチ操作にはAndroidの「設定 → ユーザー補助」からRemote gesture controlを手動で有効にします。文字入力にはAndroidの入力方法の設定でRemote keyboardを有効にして、使用するIMEとして選択します。
+
+## 7. 通信方式と制限
+
+- 映像：WebRTC VideoTrack（Android MediaProjection画面キャプチャ）
+- 操作：WebRTC DataChannel
+- 接続情報：Ably Pub/Sub
+- 認証：GAS + Ably短期トークン
+- P2P：STUN / ICE
+- TURN / SFU / VPS / 自前リレー：使用しません
+
+UDPが遮断されたネットワーク、対称型NAT、企業・学校・ホテル等の一部Wi-Fiでは直接接続できないことがあります。中継への自動切り替えはしません。
+
+画面共有はAndroid OSの権限で管理されます。ロック画面、DRM、FLAG_SECUREを付けたアプリ画面など、OSやアプリが保護する情報は取得できない場合があります。
+
+## 8. トラブルシューティング
+
+| 症状 | 確認 |
+|---|---|
+| APKリンクが404 | Pages Workflowが成功したか、Pages SourceがGitHub Actionsか |
+| Pagesのconfigure stepがNot Found | Settings → PagesでGitHub Actionsを選択 |
+| QRを開けない | GitHub Pagesの公開、QR有効期限、URL |
+| GAS healthが失敗 | /exec URL、公開設定、ABLY_API_KEY Script Property |
+| Ably auth failure | API KeyのRemote:* publish/subscribe Capability |
+| Androidへ接続要求が来ない | 待機通知、ネットワーク、Ablyのチャンネル権限 |
+| 画面が出ない | Androidの画面共有同意、Foreground通知 |
+| タッチが効かない | Remote gesture controlの有効化 |
+| 文字が入力されない | Remote keyboardの有効化とIME選択 |
+| ICE failed | UDP/NAT制限。TURNを使用しないため接続できない場合あり |
+
+## 9. 現在の開発版について
+
+CIのAndroidコンパイルとWebプロトコルテストが成功していることは確認対象ですが、実機でのP2P接続成功、画面の滑らかさ、長時間安定性、ネットワーク切替後の復旧は別途実機試験が必要です。双方向音声、月間通信量の永続化と上限管理、複数ブラウザの同時接続管理はまだ完成扱いにしません。
