@@ -8,7 +8,7 @@ const ALLOWED_TYPES = new Set([
 ]);
 
 export function isRelayCandidate(candidateLine = "") {
-  return /(?:^|\\s)typ\\s+relay(?:\\s|$)/i.test(String(candidateLine));
+  return /(?:^|\s)typ\s+relay(?:\s|$)/i.test(String(candidateLine));
 }
 
 export function validateControlMessage(message, {
