@@ -159,7 +159,7 @@ APKのSHA-256チェックサム：
 GitHub Pagesの初回有効化や公開反映には、リポジトリ設定とGitHubの処理時間が必要です。公開Workflowが失敗した場合はActionsのDeploy Web and Android APK to GitHub Pagesを開き、最初のエラーを確認してください。
 
 
-## 3-5. PCでGitを使う場合（任意）
+## 3-6. PCでGitを使う場合（任意）
 
 リポジトリ自体はすでに作成済みで、初期コードも `main` に登録されています。GitをPCから使わない場合、この項目は飛ばして構いません。
 
