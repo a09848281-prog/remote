@@ -188,7 +188,7 @@ export class DirectRemoteSession {
             sessionStorage.removeItem("remote.pending." + this.pairing.pairId);
             this.pairing.pairSecret = "";
           }
-          callback(null, details);
+          callback(null, details.token);
         } catch (error) {
           callback(error, null);
         }
