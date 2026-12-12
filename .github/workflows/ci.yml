@@ -21,6 +21,11 @@ jobs:
 
   android-debug-build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: remote-latest-release
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -33,10 +38,36 @@ jobs:
       - run: gradle :app:assembleDebug
         working-directory: android
 
-      - name: Upload debug APK
+      - name: Upload temporary debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: remote-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Prepare permanent release download
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p release
+          cp android/app/build/outputs/apk/debug/app-debug.apk release/Remote-latest.apk
+          cd release
+          sha256sum Remote-latest.apk > Remote-latest.apk.sha256
+
+      - name: Publish direct APK download
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: remote-latest
+          target_commitish: ${{ github.sha }}
+          name: Remote — latest debug APK
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            release/Remote-latest.apk
+            release/Remote-latest.apk.sha256
+          body: |
+            Automatically built from main commit ${{ github.sha }}.
+            This is a debug-signed APK for testing, not a production-signed release.
