@@ -150,6 +150,38 @@ APKのSHA-256チェックサム：
 
 GitHub Pagesの初回有効化や公開反映には、リポジトリ設定とGitHubの処理時間が必要です。公開Workflowが失敗した場合はActionsのDeploy Web and Android APK to GitHub Pagesを開き、最初のエラーを確認してください。
 
+
+## 3-5. PCでGitを使う場合（任意）
+
+リポジトリ自体はすでに作成済みで、初期コードも `main` に登録されています。GitをPCから使わない場合、この項目は飛ばして構いません。
+
+### 初回
+WindowsのPowerShellで実行します。
+
+```powershell
+git clone https://github.com/a09848281-prog/remote.git
+cd remote
+git switch main
+```
+
+### 変更をGitHubへ送る
+```powershell
+git status
+git add .
+git commit -m "update remote"
+git push origin main
+```
+
+GitHubへpushするとActionsが自動でテスト・APKビルド・Pages公開を行います。
+
+### GitHubで直接編集する場合
+1. リポジトリの対象ファイルを開く。
+2. 鉛筆アイコンで編集する。
+3. Commit changesで `main` に保存する。
+4. Actionsで新しい実行を確認する。
+
+GitHub ActionsのAPKはデバッグ署名版です。配布先を広げる場合は、後から署名鍵を安全に保管し、Release用の署名APK/AABを作る工程を追加してください。
+
 ## 4. Android APKのインストール
 
 1. 上記の直接APK URLをAndroidのブラウザで開きます。
