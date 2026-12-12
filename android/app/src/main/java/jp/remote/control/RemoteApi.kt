@@ -1,0 +1,63 @@
+package jp.remote.control
+
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+data class PairSession(
+    val pairId: String,
+    val pairSecret: String,
+    val deviceSecret: String,
+    val channelName: String,
+    val expiresAt: Long
+)
+
+object RemoteApi {
+    fun createPair(apiUrl: String): PairSession =
+        requestPair(apiUrl, mapOf("op" to "create"))
+
+    fun refreshPair(apiUrl: String, pairId: String, deviceSecret: String): PairSession =
+        requestPair(apiUrl, mapOf("op" to "refresh", "pairId" to pairId, "proof" to deviceSecret))
+
+    private fun requestPair(apiUrl: String, params: Map<String, String>): PairSession {
+        val base = apiUrl.trim()
+        require(base.startsWith("https://")) { "認証API URLはHTTPSで始まる必要があります。" }
+        val query = params.entries.joinToString("&") {
+            encode(it.key) + "=" + encode(it.value)
+        }
+        val separator = if (base.contains("?")) "&" else "?"
+        val connection = (URL(base + separator + query).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            instanceFollowRedirects = true
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val code = connection.responseCode
+            val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) error("認証APIエラー (" + code + "): " + body.take(300))
+            val json = JSONObject(body)
+            if (!json.optBoolean("ok")) error(json.optString("error", "認証APIが失敗しました。"))
+            return PairSession(
+                pairId = json.getString("pairId"),
+                pairSecret = json.getString("pairSecret"),
+                deviceSecret = json.getString("deviceSecret"),
+                channelName = json.getString("channelName"),
+                expiresAt = json.getLong("expiresAt")
+            )
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun buildDeviceAuthUrl(apiUrl: String, pairId: String, deviceSecret: String): String {
+        val params = mapOf("op" to "auth", "role" to "device", "pairId" to pairId, "proof" to deviceSecret)
+        val query = params.entries.joinToString("&") { encode(it.key) + "=" + encode(it.value) }
+        return apiUrl.trim() + if (apiUrl.contains("?")) "&" + query else "?" + query
+    }
+
+    private fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name())
+}
