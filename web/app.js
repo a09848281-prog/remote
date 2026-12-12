@@ -1,5 +1,7 @@
 import { DirectRemoteSession, parsePairingUrl } from "./remote-session.js";
 
+function initApp() {
+
 const $ = selector => document.querySelector(selector);
 const ui = {
   frame: $("#screenFrame"),
@@ -219,3 +221,7 @@ if (pairing) {
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
+
+}
+
+if (typeof document !== "undefined") initApp();
