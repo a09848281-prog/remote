@@ -1,0 +1,208 @@
+/**
+ * Remote pairing and Ably short-lived token broker.
+ * Script Property required: ABLY_API_KEY = <appId.keyId:secret>
+ * This API never transports media, audio or control packets.
+ */
+const PAIR_PREFIX = "REMOTE_PAIR_";
+const PAIR_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const QR_TTL_MS = 2 * 60 * 1000;
+const TOKEN_TTL_MS = 20 * 60 * 1000;
+
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  try {
+    let result;
+    switch (p.op) {
+      case "health": result = { ok: true, service: "Remote Pairing API", version: "1.0.0" }; break;
+      case "create": result = createPairing_(); break;
+      case "refresh": result = refreshPairing_(p.pairId, p.proof); break;
+      case "auth": result = issueToken_(p); break;
+      case "revoke": result = revokePairing_(p.pairId, p.proof); break;
+      default: result = { ok: false, error: "unknown-operation" };
+    }
+    return respond_(result, p.callback);
+  } catch (err) {
+    return respond_({ ok: false, error: String(err && err.message || err) }, p.callback);
+  }
+}
+
+function createPairing_() {
+  const pairId = Utilities.getUuid().replace(/-/g, "");
+  const pairSecret = randomSecret_();
+  const deviceSecret = randomSecret_();
+  const now = Date.now();
+  const record = {
+    pairId: pairId,
+    channelName: "remote:" + pairId,
+    pairHash: sha256_(pairSecret),
+    deviceHash: sha256_(deviceSecret),
+    controllerHash: "",
+    claimed: false,
+    createdAt: now,
+    qrExpiresAt: now + QR_TTL_MS,
+    expiresAt: now + PAIR_TTL_MS
+  };
+  PropertiesService.getScriptProperties().setProperty(PAIR_PREFIX + pairId, JSON.stringify(record));
+  return {
+    ok: true,
+    pairId: pairId,
+    pairSecret: pairSecret,
+    deviceSecret: deviceSecret,
+    channelName: record.channelName,
+    expiresAt: record.qrExpiresAt
+  };
+}
+
+function refreshPairing_(pairId, proof) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const record = getPairing_(pairId);
+    verifyProof_(record, proof, "deviceHash");
+    const pairSecret = randomSecret_();
+    record.pairHash = sha256_(pairSecret);
+    record.qrExpiresAt = Date.now() + QR_TTL_MS;
+    record.expiresAt = Date.now() + PAIR_TTL_MS;
+    record.claimed = false;
+    PropertiesService.getScriptProperties().setProperty(PAIR_PREFIX + pairId, JSON.stringify(record));
+    return {
+      ok: true,
+      pairId: pairId,
+      pairSecret: pairSecret,
+      deviceSecret: proof,
+      channelName: record.channelName,
+      expiresAt: record.qrExpiresAt
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function issueToken_(params) {
+  const pairId = safePairId_(params.pairId);
+  const role = String(params.role || "");
+  const proof = String(params.proof || "");
+  if (proof.length < 32 || proof.length > 256) throw new Error("invalid-proof");
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  let record;
+  let newControllerSecret = "";
+  try {
+    record = getPairing_(pairId);
+    const digest = sha256_(proof);
+    if (role === "device") {
+      if (digest !== record.deviceHash) throw new Error("device-auth-denied");
+    } else if (role === "web") {
+      if (record.controllerHash && digest === record.controllerHash) {
+        // Existing paired browser.
+      } else if (!record.claimed && Date.now() <= record.qrExpiresAt && digest === record.pairHash) {
+        newControllerSecret = randomSecret_();
+        record.controllerHash = sha256_(newControllerSecret);
+        record.pairHash = "";
+        record.claimed = true;
+        PropertiesService.getScriptProperties().setProperty(PAIR_PREFIX + pairId, JSON.stringify(record));
+      } else {
+        throw new Error("pairing-token-invalid-or-expired");
+      }
+    } else {
+      throw new Error("invalid-role");
+    }
+  } finally {
+    lock.releaseLock();
+  }
+
+  const clientId = (role === "device" ? "remote-device-" : "remote-browser-") + pairId;
+  const capability = {};
+  capability[record.channelName] = ["publish", "subscribe"];
+  const tokenDetails = requestAblyToken_(clientId, capability);
+  tokenDetails.ok = true;
+  if (newControllerSecret) tokenDetails.controllerSecret = newControllerSecret;
+  return tokenDetails;
+}
+
+function requestAblyToken_(clientId, capability) {
+  const apiKey = PropertiesService.getScriptProperties().getProperty("ABLY_API_KEY");
+  if (!apiKey || apiKey.indexOf(":") < 1) throw new Error("ABLY_API_KEY is missing or invalid");
+  const keyName = apiKey.split(":")[0];
+  const requestUrl = "https://main.realtime.ably.net/keys/" + encodeURIComponent(keyName) + "/requestToken";
+  const requestBody = {
+    keyName: keyName,
+    ttl: TOKEN_TTL_MS,
+    capability: JSON.stringify(capability),
+    clientId: clientId,
+    timestamp: Date.now(),
+    nonce: randomSecret_()
+  };
+  const response = UrlFetchApp.fetch(requestUrl, {
+    method: "post",
+    contentType: "application/json",
+    payload: JSON.stringify(requestBody),
+    headers: { Authorization: "Basic " + Utilities.base64Encode(apiKey) },
+    muteHttpExceptions: true
+  });
+  const code = response.getResponseCode();
+  const body = response.getContentText();
+  if (code < 200 || code >= 300) {
+    throw new Error("Ably token request failed (" + code + "): " + body.slice(0, 240));
+  }
+  return JSON.parse(body);
+}
+
+function revokePairing_(pairId, proof) {
+  const record = getPairing_(pairId);
+  verifyProof_(record, proof, "deviceHash");
+  PropertiesService.getScriptProperties().deleteProperty(PAIR_PREFIX + pairId);
+  return { ok: true, revoked: true };
+}
+
+function getPairing_(pairId) {
+  const id = safePairId_(pairId);
+  const properties = PropertiesService.getScriptProperties();
+  const raw = properties.getProperty(PAIR_PREFIX + id);
+  if (!raw) throw new Error("pairing-not-found");
+  const record = JSON.parse(raw);
+  if (Date.now() > Number(record.expiresAt || 0)) {
+    properties.deleteProperty(PAIR_PREFIX + id);
+    throw new Error("pairing-expired");
+  }
+  return record;
+}
+
+function verifyProof_(record, proof, field) {
+  if (!proof || sha256_(String(proof)) !== record[field]) {
+    throw new Error("pairing-authentication-failed");
+  }
+}
+
+function safePairId_(value) {
+  const id = String(value || "");
+  if (!/^[a-f0-9]{32}$/i.test(id)) throw new Error("invalid-pair-id");
+  return id;
+}
+
+function randomSecret_() {
+  return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, "");
+}
+
+function sha256_(value) {
+  const bytes = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    value,
+    Utilities.Charset.UTF_8
+  );
+  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/g, "");
+}
+
+function respond_(result, callback) {
+  const json = JSON.stringify(result);
+  if (callback) {
+    if (!/^RemoteAuthCB\.callbacks\.cb_[a-f0-9]{32}$/.test(callback)) {
+      return ContentService.createTextOutput('{"ok":false,"error":"invalid-callback"}')
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    return ContentService.createTextOutput(callback + "(" + json + ");")
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
+}
