@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f7f8fa">
-  <meta name="description" content="本人が許可したAndroid端末をWebブラウザから遠隔表示・操作する開発版">
+  <meta name="description" content="本人が許可したAndroid端末をWebブラウザから直接P2Pで遠隔操作するRemote">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.ably.com https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://*.ably.net wss://*.ably.net; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; object-src 'none'; base-uri 'self';">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./styles.css">
   <title>Remote — Android Web Control</title>
@@ -16,35 +17,66 @@
       <div class="connection-pill" id="connectionPill" data-state="offline"><span class="dot"></span><span id="connectionText">未接続</span></div>
     </header>
     <section class="workspace" aria-label="遠隔画面">
-      <div class="screen-panel">
-        <div class="screen-heading"><div><h2>デバイス画面</h2><p id="deviceSub">Android端末はまだ接続されていません</p></div><span class="tag">P2P only</span></div>
+      <section class="screen-panel">
+        <div class="screen-heading"><div><h2>デバイス画面</h2><p id="deviceSub">QRコードを読み取るか、ペアリング済み端末を開いてください</p></div><span class="tag">Direct P2P</span></div>
         <div class="screen-frame" id="screenFrame">
           <video id="remoteVideo" autoplay playsinline muted aria-label="Android端末の画面"></video>
           <div class="empty-state" id="emptyState">
             <div class="phone-outline"><div class="phone-camera"></div><div class="phone-inner"><span>REMOTE</span><strong>接続待ち</strong></div></div>
-            <h3>端末との接続を待っています</h3><p>Androidアプリの接続・認証機能は開発中です。</p>
+            <h3>Android端末との接続を待っています</h3>
+            <p>画面共有はAndroid側で許可する必要があります。</p>
           </div>
         </div>
         <div class="screen-footer"><span id="resolutionText">映像なし</span><span id="fpsText">— fps</span><span id="bitrateText">— Mbps</span></div>
-      </div>
+        <div class="input-row">
+          <input id="remoteTextInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="文字入力（Android側でRemote keyboardを選択）">
+        </div>
+      </section>
       <aside class="side-panel">
         <section class="card">
-          <h2>接続</h2><p class="muted">QRペアリングと認証付きシグナリングは、プロバイダ選定後に接続します。</p>
-          <button class="primary-button" id="pairButton" disabled>QRコードで接続（準備中）</button>
-          <div class="status-line"><span>認証</span><strong>未設定</strong></div><div class="status-line"><span>通信経路</span><strong>直接P2Pのみ</strong></div><div class="status-line"><span>中継</span><strong class="safe">使用しない</strong></div>
+          <h2>接続</h2>
+          <p class="muted" id="pairStatus">QRコードをAndroidのカメラで読み取ってください。</p>
+          <button class="primary-button" id="connectButton" disabled>接続</button>
+          <button class="secondary-button full-width" id="stopButton" disabled>切断</button>
+          <div class="status-line"><span>認証</span><strong id="authState">未認証</strong></div>
+          <div class="status-line"><span>通信経路</span><strong>WebRTC直接P2P</strong></div>
+          <div class="status-line"><span>中継</span><strong class="safe">TURN不使用</strong></div>
         </section>
-        <section class="card"><h2>セッション</h2><div class="metric"><span>接続時間</span><strong id="sessionTime">00:00:00</strong></div><div class="metric"><span>送受信量</span><strong id="sessionBytes">0 MB</strong></div><div class="metric"><span>RTT</span><strong id="rttText">— ms</strong></div></section>
-        <section class="card notice-card"><h2>開発版について</h2><p>現在はUIと通信プロトコルの土台です。接続成功・遠隔操作・録画なしを保証する完成版ではありません。</p></section>
+        <section class="card">
+          <h2>画質</h2>
+          <label class="setting-row">映像モード
+            <select id="qualitySelect">
+              <option value="1280:30" selected>標準 720p / 30fps</option>
+              <option value="1920:30">高画質 1080p / 30fps</option>
+              <option value="1280:60">高FPS 720p / 60fps</option>
+              <option value="854:24">低通信量 480p / 24fps</option>
+            </select>
+          </label>
+          <div class="metric"><span>送受信量</span><strong id="sessionBytes">0 MB</strong></div>
+          <div class="metric"><span>RTT</span><strong id="rttText">— ms</strong></div>
+        </section>
+        <section class="card notice-card">
+          <h2>接続について</h2>
+          <p>TURN・SFU・映像中継は使用しません。UDP遮断や対称型NATなどでは接続できません。接続できないときに自動で中継へ切り替えることはありません。</p>
+          <p>この開発版は画面映像とタッチ/文字入力の初期実装です。音声・月間通信量の永続化は未完成です。</p>
+        </section>
       </aside>
     </section>
-    <details class="diagnostics" id="diagnostics">
+    <details class="diagnostics">
       <summary>詳細な通信診断 <span>›</span></summary>
       <div class="diagnostic-grid">
-        <div><span>ICE</span><strong id="iceState">未開始</strong></div><div><span>DataChannel</span><strong id="dataState">未開始</strong></div><div><span>Candidate</span><strong id="candidateType">—</strong></div><div><span>IP family</span><strong id="ipFamily">—</strong></div><div><span>Packet loss</span><strong id="packetLoss">—</strong></div><div><span>再接続</span><strong id="reconnectCount">0</strong></div>
-      </div><p class="diagnostic-note">内部IPアドレス等の詳細は、プライバシー保護のため通常画面には表示しません。</p>
+        <div><span>ICE</span><strong id="iceState">未開始</strong></div>
+        <div><span>DataChannel</span><strong id="dataState">未開始</strong></div>
+        <div><span>Candidate</span><strong id="candidateType">—</strong></div>
+        <div><span>IP family</span><strong id="ipFamily">—</strong></div>
+        <div><span>Packet loss</span><strong id="packetLoss">—</strong></div>
+        <div><span>再接続</span><strong id="reconnectCount">0</strong></div>
+      </div>
+      <p class="diagnostic-note">内部IPアドレスは通常画面やログに表示しません。診断はWebRTC統計情報を中心に表示します。</p>
     </details>
-    <footer class="app-footer"><span>Remote v0.1.0-dev</span><span>録画・録音・スクリーンショット保存なし</span></footer>
+    <footer class="app-footer"><span>Remote v0.2.0-dev</span><span>録画・録音・スクリーンショット保存なし</span></footer>
   </main>
+  <script src="https://cdn.ably.com/lib/ably.min-3.js"></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>
