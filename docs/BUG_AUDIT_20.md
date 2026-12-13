@@ -16,7 +16,7 @@
 | 08 | 修正済み | Low | Primary buttonが有効になってもdisabled時と同じ見た目 | enabled/disabled状態のCSSを分離。 |
 | 09 | 修正済み | Medium | PWAのService Worker cache nameが変わらず、更新したJS/CSSが古いキャッシュで残る可能性 | cache nameをv3へ更新して新しいshellを再取得するよう修正。 |
 | 10 | 修正済み | Medium | SDP/ICE準備中に候補が大量到着するとpendingCandidatesが無制限に増える | WebとAndroid双方で保留候補を最大256件に制限。 |
-| 11 | 未修正 | Critical | ICE restartのoffer/answer処理が片側だけ | Webはfailed時に新offerを送るがAndroidはofferを受けてanswerを返さず、Web側もanswer処理がない。ネットワーク切替後の自動復旧が失敗する。双方のrenegotiation state machineが必要。 |
+| 11 | 修正コード追加・実機未検証 | Critical | ICE restartのoffer/answer処理が片側だけだった | AndroidがブラウザのICE-restart offerを受けてanswerを返し、Web側がanswerを設定する処理を追加。実機のWi-Fi/モバイル切替での復旧成否は未確認。 |
 | 12 | 未修正 | High | ICE disconnected状態の復旧処理が弱い | Webはfailed時のみICE restartを試す。Android側はICE stateを表示するだけ。disconnectedの猶予・復旧・timeout処理が必要。 |
 | 13 | 未修正 | High | ブラウザのvideo track ended / muteをUIへ反映しない | 映像が止まっても最後のフレームが残り、接続中に見える可能性。track lifecycle監視とfreeze timeoutが必要。 |
 | 14 | 未修正 | High | Ablyのconnection state / channel attach・subscribe失敗の再試行とUI同期が不十分 | Ably切断後、join/SDP/ICEシグナリングが届かない状態を検知・回復できない可能性。 |
