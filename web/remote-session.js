@@ -403,11 +403,21 @@ export class DirectRemoteSession {
 
   close() {
     if (this.closed) return;
+    // Buffer a stop command on the reliable DataChannel before closing it.
+    if (this.dataChannel?.readyState === "open") {
+      try {
+        const stopMessage = makeControlMessage(this.sessionId, ++this.seq, "session.stop", {});
+        this.dataChannel.send(JSON.stringify(stopMessage));
+      } catch {}
+    }
     this.closed = true;
     this.closePeerOnly();
-    try { this.channel?.publish("signal", JSON.stringify({
-      from: "web", type: "stop", sessionId: this.sessionId
-    })); } catch {}
+    try {
+      const stopPublish = this.channel?.publish("signal", JSON.stringify({
+        from: "web", type: "stop", sessionId: this.sessionId
+      }));
+      if (stopPublish && typeof stopPublish.catch === "function") stopPublish.catch(() => {});
+    } catch {}
     try { this.channel?.detach(); } catch {}
     try { this.client?.close(); } catch {}
     this.channel = null;
