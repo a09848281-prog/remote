@@ -1,4 +1,4 @@
-const CACHE_NAME = "remote-shell-v7";
+const CACHE_NAME = "remote-shell-v8";
 const SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./remote-session.js", "./config.js", "./vendor/jsQR.js", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", event => {
