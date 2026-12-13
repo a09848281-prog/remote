@@ -8,6 +8,24 @@ function randomId() {
   return Array.from(data, value => value.toString(16).padStart(2, "0")).join("");
 }
 
+export function isValidPairingQrUrl(value, currentUrl = location.href) {
+  try {
+    const page = new URL(currentUrl);
+    const candidate = new URL(value);
+    const pagePath = new URL(".", page).pathname.replace(/\\/+$/, "");
+    const candidatePath = candidate.pathname.replace(/\\/+$/, "");
+    const pairId = candidate.searchParams.get("pairId");
+    const pairSecret = candidate.searchParams.get("pairSecret");
+    return candidate.protocol === "https:" &&
+      candidate.origin === page.origin &&
+      candidatePath === pagePath &&
+      /^[a-f0-9]{32}$/i.test(pairId || "") &&
+      /^[a-f0-9]{64}$/i.test(pairSecret || "");
+  } catch {
+    return false;
+  }
+}
+
 export function parsePairingUrl(url = location.href) {
   const parsed = new URL(url);
   const pairId = parsed.searchParams.get("pairId") || parsed.searchParams.get("device");
