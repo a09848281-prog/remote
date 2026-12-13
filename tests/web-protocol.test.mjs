@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isRelayCandidate, validateControlMessage, formatBytes } from "../web/protocol.js";
+import { isValidPairingQrUrl } from "../web/remote-session.js";
 
 const base = {
   v: 1,
@@ -56,4 +57,14 @@ test("validates multi-touch and rejects unsupported key values", () => {
   };
   assert.deepEqual(validateControlMessage(pinch, { sessionId: base.sessionId, now: 1500 }), { ok: true });
   assert.equal(validateControlMessage({ ...base, type: "key.send", payload: { key: "LAUNCH_APP" } }, { sessionId: base.sessionId, now: 1500 }).reason, "key");
+});
+
+
+test("accepts only a valid pairing QR from this web app origin and path", () => {
+  const base = "https://example.github.io/remote/";
+  const valid = base + "?pairId=0123456789abcdef0123456789abcdef&pairSecret=" + "a".repeat(64);
+  assert.equal(isValidPairingQrUrl(valid, base), true);
+  assert.equal(isValidPairingQrUrl(valid.replace("example.github.io", "evil.example"), base), false);
+  assert.equal(isValidPairingQrUrl(valid.replace("/remote/", "/other/"), base), false);
+  assert.equal(isValidPairingQrUrl(base + "?pairId=bad&pairSecret=short", base), false);
 });
