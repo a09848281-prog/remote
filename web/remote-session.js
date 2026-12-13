@@ -163,6 +163,8 @@ export class DirectRemoteSession {
     this.totalBytes = 0;
     this.lastStatsAt = performance.now();
     this.reconnectAttempts = 0;
+    this.iceRestartInFlight = false;
+    this.awaitingRemoteAnswer = false;
     this.closed = false;
   }
 
@@ -231,6 +233,17 @@ export class DirectRemoteSession {
     if (signal.sessionId !== this.sessionId) return;
     if (signal.type === "offer") {
       await this.acceptOffer(signal.sdp);
+    } else if (signal.type === "answer") {
+      if (!this.pc || !signal.sdp || sdpHasRelay(signal.sdp)) return;
+      if (this.awaitingRemoteAnswer) {
+        await this.pc.setRemoteDescription({ type: "answer", sdp: signal.sdp });
+        this.awaitingRemoteAnswer = false;
+        this.iceRestartInFlight = false;
+        for (const candidate of this.pendingCandidates.splice(0)) {
+          await this.pc.addIceCandidate(candidate);
+        }
+        this.onState("reconnected", "ICE再交渉が完了しました。");
+      }
     } else if (signal.type === "candidate") {
       if (!signal.candidate || isRelayCandidate(signal.candidate)) {
         this.onState("relay-candidate-rejected", "relay candidateを拒否しました。");
@@ -241,7 +254,7 @@ export class DirectRemoteSession {
         sdpMid: signal.sdpMid,
         sdpMLineIndex: signal.sdpMLineIndex
       });
-      if (this.pc?.remoteDescription) {
+      if (this.pc?.remoteDescription && !this.awaitingRemoteAnswer) {
         await this.pc.addIceCandidate(candidate);
       } else if (this.pendingCandidates.length < 256) {
         this.pendingCandidates.push(candidate);
@@ -338,8 +351,10 @@ export class DirectRemoteSession {
   }
 
   async tryIceRestart() {
-    if (!this.pc || this.reconnectAttempts >= 3 || this.closed) return;
+    if (!this.pc || this.reconnectAttempts >= 3 || this.closed || this.iceRestartInFlight) return;
     this.reconnectAttempts += 1;
+    this.iceRestartInFlight = true;
+    this.awaitingRemoteAnswer = true;
     this.onStats({ reconnects: this.reconnectAttempts });
     this.onState("reconnecting", "直接接続のICE再起動を試しています。");
     try {
@@ -348,6 +363,8 @@ export class DirectRemoteSession {
       await this.pc.setLocalDescription(offer);
       await this.publishSignal({ type: "offer", sdp: offer.sdp });
     } catch (error) {
+      this.awaitingRemoteAnswer = false;
+      this.iceRestartInFlight = false;
       this.onState("failed", "ICE再起動に失敗しました: " + error.message);
     }
   }
@@ -404,6 +421,8 @@ export class DirectRemoteSession {
     try { this.pc?.close(); } catch {}
     this.dataChannel = null;
     this.pc = null;
+    this.awaitingRemoteAnswer = false;
+    this.iceRestartInFlight = false;
   }
 
   close() {
