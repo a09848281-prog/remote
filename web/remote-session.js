@@ -213,6 +213,7 @@ export class DirectRemoteSession {
           }
           callback(null, details.token);
         } catch (error) {
+          this.authCallbackError = error?.message || String(error);
           callback(error, null);
         }
       }
