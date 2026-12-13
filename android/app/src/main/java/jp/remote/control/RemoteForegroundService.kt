@@ -111,7 +111,7 @@ class RemoteForegroundService : Service() {
                 sendBroadcast(Intent(ACTION_JOIN_REQUEST).setPackage(packageName))
                 status("接続要求を受信しました。Android側の許可待ちです。")
             }
-            "answer", "candidate", "stop" -> rtcHost?.handleSignal(signal)
+            "offer", "answer", "candidate", "stop" -> rtcHost?.handleSignal(signal)
         }
     }
 
