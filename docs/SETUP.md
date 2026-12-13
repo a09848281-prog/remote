@@ -30,7 +30,7 @@
 |---|---|
 | Resource | `remote:*` |
 | Publish | ON |
-| Message Subscribe | ON (`message-subscribe`) |
+| Subscribe to messages | ON (`message-subscribe`) |
 | Presence | OFF |
 | History | OFF |
 | Push Admin | OFF |
