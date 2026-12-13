@@ -129,17 +129,13 @@ GitHub ActionsはAPKをビルドし、`remote-debug-apk` というArtifactに保
 恒久的な直接ダウンロードURLはGitHub Pagesを有効化した後に利用できます。
 
 ### 3-4. 自動ビルドとPages公開
-mainへ更新が入るとGitHub Actionsが次を実行します。
 
-- Node.jsテスト
-- Android APKのコンパイル
-- Pages用APKの生成
-- Web/PWAとAPKの公開
+mainへpushするとCIがWebテストとAndroid APKのコンパイルを行います。WebまたはAndroidのファイルを変更したpushではPages公開Workflowも起動します。初回は3-2のPages有効化が必要です。必要なときはActionsタブから **Deploy Web and Android APK to GitHub Pages** を手動実行できます。
 
 確認場所：
 `https://github.com/a09848281-prog/remote/actions`
 
-成功したWorkflowは緑色のチェックになります。APKはActionsの一時Artifactではなく、Pagesに配置されるため、公開後はブラウザから直接ダウンロードできます。
+CIとPages公開は別々のWorkflowです。CIが緑でもPages公開が失敗することがあります。Pages Workflowが緑になった後、Web/PWAとAPKが公開されます。公開後のAPKはActionsの7日Artifactではなく、Pagesに配置した直接URLから取得できます。
 
 ### 3-5. 公開URL
 公開が成功した後のWeb URL：
