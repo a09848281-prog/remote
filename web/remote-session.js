@@ -241,8 +241,13 @@ export class DirectRemoteSession {
         sdpMid: signal.sdpMid,
         sdpMLineIndex: signal.sdpMLineIndex
       });
-      if (this.pc?.remoteDescription) await this.pc.addIceCandidate(candidate);
-      else this.pendingCandidates.push(candidate);
+      if (this.pc?.remoteDescription) {
+        await this.pc.addIceCandidate(candidate);
+      } else if (this.pendingCandidates.length < 256) {
+        this.pendingCandidates.push(candidate);
+      } else {
+        this.onState("failed", "ICE候補が多すぎるため接続を中断しました。");
+      }
     } else if (signal.type === "device-stopped") {
       this.onState("device-stopped", "Android側で停止されました。");
       this.close();
