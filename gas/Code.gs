@@ -84,10 +84,11 @@ function issueToken_(params) {
   const proof = String(params.proof || "");
   if (proof.length < 32 || proof.length > 256) throw new Error("invalid-proof");
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
   let record;
   let newControllerSecret = "";
+  let pairingProofHash = "";
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
   try {
     record = getPairing_(pairId);
     const digest = sha256_(proof);
@@ -97,11 +98,9 @@ function issueToken_(params) {
       if (record.controllerHash && digest === record.controllerHash) {
         // Existing paired browser.
       } else if (!record.claimed && Date.now() <= record.qrExpiresAt && digest === record.pairHash) {
+        // Do not consume the one-time QR until Ably token issuance succeeds.
         newControllerSecret = randomSecret_();
-        record.controllerHash = sha256_(newControllerSecret);
-        record.pairHash = "";
-        record.claimed = true;
-        PropertiesService.getScriptProperties().setProperty(PAIR_PREFIX + pairId, JSON.stringify(record));
+        pairingProofHash = digest;
       } else {
         throw new Error("pairing-token-invalid-or-expired");
       }
@@ -116,6 +115,23 @@ function issueToken_(params) {
   const capability = {};
   capability[record.channelName] = ["publish", "subscribe"];
   const tokenDetails = requestAblyToken_(clientId, capability);
+
+  if (newControllerSecret) {
+    lock.waitLock(10000);
+    try {
+      const latest = getPairing_(pairId);
+      if (latest.claimed || Date.now() > latest.qrExpiresAt || latest.pairHash !== pairingProofHash) {
+        throw new Error("pairing-token-already-used-or-expired");
+      }
+      latest.controllerHash = sha256_(newControllerSecret);
+      latest.pairHash = "";
+      latest.claimed = true;
+      PropertiesService.getScriptProperties().setProperty(PAIR_PREFIX + pairId, JSON.stringify(latest));
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
   tokenDetails.ok = true;
   if (newControllerSecret) tokenDetails.controllerSecret = newControllerSecret;
   return tokenDetails;
