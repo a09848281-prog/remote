@@ -1,4 +1,4 @@
-import { DirectRemoteSession, parsePairingUrl } from "./remote-session.js";
+import { DirectRemoteSession, parsePairingUrl, isValidPairingQrUrl } from "./remote-session.js";
 
 function initApp() {
 
@@ -9,6 +9,11 @@ const ui = {
   connect: $("#connectButton"),
   stop: $("#stopButton"),
   status: $("#pairStatus"),
+  scanButton: $("#scanQrButton"),
+  scanPanel: $("#qrScanner"),
+  scanVideo: $("#qrVideo"),
+  scanStatus: $("#qrScanStatus"),
+  stopScan: $("#stopQrButton"),
   auth: $("#authState"),
   quality: $("#qualitySelect"),
   text: $("#remoteTextInput")
@@ -22,6 +27,12 @@ let pointerMap = new Map();
 let pinchStart = null;
 let pinchPointerIds = new Set();
 let pinchSent = false;
+let qrStream = null;
+let qrAnimation = 0;
+let qrLastFrameAt = 0;
+let qrHandling = false;
+const qrCanvas = document.createElement("canvas");
+const qrContext = qrCanvas.getContext("2d", { willReadFrequently: true });
 
 function setStatus(state, detail = "") {
   const connected = state === "connected";
@@ -37,6 +48,7 @@ function setDiagnostic(id, value) {
 function updateButtons() {
   ui.connect.disabled = !pairing || !!session;
   ui.stop.disabled = !session;
+  ui.scanButton.disabled = !!session;
   ui.connect.textContent = session ? "接続中" : "接続";
 }
 
@@ -97,6 +109,105 @@ function disconnect() {
   ui.auth.textContent = "未接続";
   setStatus("未接続");
   updateButtons();
+}
+
+function stopQrScanner(hidePanel = true) {
+  if (qrAnimation) cancelAnimationFrame(qrAnimation);
+  qrAnimation = 0;
+  if (qrStream) {
+    qrStream.getTracks().forEach(track => track.stop());
+    qrStream = null;
+  }
+  if (ui.scanVideo) ui.scanVideo.srcObject = null;
+  qrHandling = false;
+  ui.scanButton.disabled = !!session;
+  if (hidePanel) ui.scanPanel.hidden = true;
+}
+
+function handleScannedQr(value) {
+  if (qrHandling) return;
+  if (!isValidPairingQrUrl(value, location.href)) {
+    ui.scanStatus.textContent = "Remoteアプリが表示したQRコードをカメラに映してください。";
+    return;
+  }
+  qrHandling = true;
+  try {
+    const nextPairing = parsePairingUrl(value);
+    if (!nextPairing) throw new Error("ペアリング情報を読み取れませんでした。");
+    pairing = nextPairing;
+    stopQrScanner();
+    ui.auth.textContent = "ペアリング済み";
+    updateButtons();
+    setStatus("ペアリング完了", "QRコードを読み取りました。Android端末への接続を開始します。");
+    connect();
+  } catch (error) {
+    qrHandling = false;
+    ui.scanStatus.textContent = "読み取りエラー: " + error.message;
+  }
+}
+
+function scanQrFrame() {
+  if (!qrStream) return;
+  const video = ui.scanVideo;
+  const now = performance.now();
+  if (video.readyState >= 2 && now - qrLastFrameAt >= 120) {
+    qrLastFrameAt = now;
+    const sourceWidth = video.videoWidth;
+    const sourceHeight = video.videoHeight;
+    if (sourceWidth && sourceHeight) {
+      const width = Math.min(960, sourceWidth);
+      const height = Math.round(sourceHeight * width / sourceWidth);
+      if (qrCanvas.width !== width || qrCanvas.height !== height) {
+        qrCanvas.width = width;
+        qrCanvas.height = height;
+      }
+      qrContext.drawImage(video, 0, 0, width, height);
+      const frame = qrContext.getImageData(0, 0, width, height);
+      const result = window.jsQR?.(frame.data, width, height, { inversionAttempts: "dontInvert" });
+      if (result?.data) {
+        handleScannedQr(result.data);
+        if (!qrHandling && qrStream) qrAnimation = requestAnimationFrame(scanQrFrame);
+        return;
+      }
+    }
+  }
+  qrAnimation = requestAnimationFrame(scanQrFrame);
+}
+
+async function startQrScanner() {
+  if (session) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.jsQR) {
+    ui.scanPanel.hidden = false;
+    ui.scanStatus.textContent = "このブラウザではカメラ読み取りを利用できません。Safari/Chromeを最新版にしてHTTPSで開いてください。";
+    return;
+  }
+  stopQrScanner(false);
+  ui.scanPanel.hidden = false;
+  ui.scanButton.disabled = true;
+  ui.scanStatus.textContent = "カメラの使用を許可してください。";
+  try {
+    qrStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: { ideal: "environment" },
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      }
+    });
+    ui.scanVideo.srcObject = qrStream;
+    await ui.scanVideo.play();
+    ui.scanStatus.textContent = "AndroidアプリのQRコードを映してください。読み取ると自動で接続します。";
+    qrLastFrameAt = 0;
+    qrAnimation = requestAnimationFrame(scanQrFrame);
+  } catch (error) {
+    stopQrScanner(false);
+    const reason = error?.name === "NotAllowedError"
+      ? "カメラの使用が許可されていません。ブラウザ設定でカメラを許可してください。"
+      : error?.name === "NotFoundError"
+        ? "カメラが見つかりません。"
+        : "カメラを起動できません: " + (error?.message || error);
+    ui.scanStatus.textContent = reason;
+  }
 }
 
 function normalizePoint(clientX, clientY) {
@@ -233,9 +344,14 @@ ui.quality.addEventListener("change", () => {
   const parts = ui.quality.value.split(":").map(Number);
   session?.sendControl("settings.quality", { longSide: parts[0], fps: parts[1] });
 });
+ui.scanButton.addEventListener("click", startQrScanner);
+ui.stopScan.addEventListener("click", () => stopQrScanner());
 ui.connect.addEventListener("click", connect);
 ui.stop.addEventListener("click", disconnect);
-window.addEventListener("pagehide", disconnect);
+window.addEventListener("pagehide", () => {
+  disconnect();
+  stopQrScanner();
+});
 
 pairing = parsePairingUrl();
 if (pairing) {
@@ -243,7 +359,7 @@ if (pairing) {
   setStatus("接続準備完了", "ペアリング情報を読み込みました。接続を開始します。");
   connect();
 } else {
-  ui.status.textContent = "Androidアプリで表示したQRコードを読み取ってください。";
+  ui.status.textContent = "Androidアプリで「接続待機を開始・QR表示」を押し、このページの「QRコードを読み取ってペアリング」から読み取ってください。";
   updateButtons();
   setStatus("ペアリング待ち");
 }
