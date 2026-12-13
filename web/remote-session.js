@@ -12,8 +12,9 @@ export function isValidPairingQrUrl(value, currentUrl = location.href) {
   try {
     const page = new URL(currentUrl);
     const candidate = new URL(value);
-    const pagePath = new URL(".", page).pathname.replace(/\\/+$/, "");
-    const candidatePath = candidate.pathname.replace(/\\/+$/, "");
+    const trimTrailingSlash = path => path.endsWith("/") ? path.slice(0, -1) : path;
+    const pagePath = trimTrailingSlash(new URL(".", page).pathname);
+    const candidatePath = trimTrailingSlash(candidate.pathname);
     const pairId = candidate.searchParams.get("pairId");
     const pairSecret = candidate.searchParams.get("pairSecret");
     return candidate.protocol === "https:" &&
