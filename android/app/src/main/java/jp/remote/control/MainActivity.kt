@@ -28,7 +28,6 @@ import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
-    private lateinit var apiInput: EditText
     private lateinit var webInput: EditText
     private lateinit var statusText: TextView
     private lateinit var shareButton: Button
@@ -40,7 +39,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         secureStore = SecurePairStore(this)
-        apiUrl = getPreferences(MODE_PRIVATE).getString("api_url", "").orEmpty()
+        apiUrl = RemoteApi.DEFAULT_API_URL
         buildUi()
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -104,14 +103,6 @@ class MainActivity : Activity() {
             setTextColor(0xFF7D8793.toInt())
             setPadding(0, dp(3), 0, dp(18))
         })
-
-        apiInput = EditText(this).apply {
-            hint = "Google Apps Script WebアプリURL（/exec）"
-            textSize = 13f
-            setSingleLine(true)
-            setText(getPreferences(MODE_PRIVATE).getString("api_url", ""))
-        }
-        root.addView(apiInput)
 
         webInput = EditText(this).apply {
             hint = "WebアプリURL（GitHub Pages）"
@@ -192,15 +183,14 @@ class MainActivity : Activity() {
     }
 
     private fun startWaiting() {
-        val api = apiInput.text.toString().trim()
+        val api = RemoteApi.DEFAULT_API_URL
         val web = webInput.text.toString().trim().trimEnd('/')
-        if (!api.startsWith("https://") || !api.endsWith("/exec") || !web.startsWith("https://")) {
-            setStatus("GASのHTTPS /exec URLとWebのHTTPS URLを入力してください。")
+        if (!web.startsWith("https://")) {
+            setStatus("WebのHTTPS URLを確認してください。")
             return
         }
         apiUrl = api
         getPreferences(MODE_PRIVATE).edit()
-            .putString("api_url", api)
             .putString("web_url", web)
             .apply()
         setStatus("ペアリングを準備しています…")
@@ -236,8 +226,7 @@ class MainActivity : Activity() {
 
     private fun buildQrUrl(web: String, pair: PairSession): String {
         return web + "/?pairId=" + enc(pair.pairId) +
-            "&pairSecret=" + enc(pair.pairSecret) +
-            "&api=" + enc(api)
+            "&pairSecret=" + enc(pair.pairSecret)
     }
 
     private fun makeQr(contents: String): Bitmap {
