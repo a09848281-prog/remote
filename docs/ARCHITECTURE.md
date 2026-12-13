@@ -25,7 +25,7 @@ Video and input data do not travel through Ably or GAS. The Ably master API key 
 - TURN/SFU/VPS/self-hosted media relay are not configured.
 - Both sides reject relay candidates and remote SDP containing relay candidates.
 - Some NAT/firewall combinations cannot establish direct connections. A successful connection across every network is not promised.
-- The browser currently attempts an ICE-restart offer after a failed ICE state, but Android-side renegotiation and browser-side answer handling are not yet complete. Treat automatic recovery as an open defect until fixed and tested.
+- The browser attempts an ICE-restart offer after a failed ICE state. Android now accepts the renegotiation offer and returns an answer; the browser applies it. This code path still requires real-device Wi-Fi/mobile handoff testing, so automatic recovery is not guaranteed.
 
 ## Pairing and authentication
 
