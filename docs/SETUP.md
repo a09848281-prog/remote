@@ -255,6 +255,17 @@ UDPが遮断されたネットワーク、対称型NAT、企業・学校・ホ�
 
 画面共有はAndroid OSの権限で管理されます。ロック画面、DRM、FLAG_SECUREを付けたアプリ画面など、OSやアプリが保護する情報は取得できない場合があります。
 
+## Ably通信のCSP許可
+
+WebページのContent-Security-Policyでは、Ablyの通常接続先だけでなく、次の接続確認・予備接続先も許可してください。
+
+- `script-src`: `https://internet-up.ably-realtime.com`
+- `connect-src`: `https://internet-up.ably-realtime.com`
+- `connect-src`: `https://*.ably-realtime.com` と `wss://*.ably-realtime.com`
+- 互換用として `https://*.ably.io` と `wss://*.ably.io` も許可します。
+
+これらを遮断すると、Ably SDKがネットワーク到達性を誤判定したり、予備接続先へ切り替えられなくなることがあります。現在の `web/index.html` のCSPには上記を追加済みです。
+
 ## 8. トラブルシューティング
 
 | 症状 | 確認 |
