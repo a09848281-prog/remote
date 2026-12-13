@@ -157,8 +157,13 @@ class RtcScreenHost(
                     signal.optInt("sdpMLineIndex"),
                     sdp
                 )
-                if (remoteDescriptionSet) peer.addIceCandidate(candidate)
-                else pendingCandidates.add(candidate)
+                if (remoteDescriptionSet) {
+                    peer.addIceCandidate(candidate)
+                } else if (pendingCandidates.size < 256) {
+                    pendingCandidates.add(candidate)
+                } else {
+                    status("ICE候補が多すぎるため追加を拒否しました")
+                }
             }
             "stop" -> stop()
         }
