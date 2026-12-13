@@ -1,3 +1,5 @@
+import { GAS_API_URL } from "./config.js";
+
 const MAX_MESSAGE_BYTES = 16 * 1024;
 const PROTOCOL_VERSION = 1;
 
@@ -9,15 +11,15 @@ function randomId() {
 export function parsePairingUrl(url = location.href) {
   const parsed = new URL(url);
   const pairId = parsed.searchParams.get("pairId") || parsed.searchParams.get("device");
-  const api = parsed.searchParams.get("api");
+  const api = GAS_API_URL;
   let pairSecret = parsed.searchParams.get("pairSecret");
-  if (!pairId || !api || !api.startsWith("https://")) return null;
+  if (!pairId || !api.startsWith("https://") || !api.endsWith("/exec")) return null;
 
   const storageKey = "remote.pending." + pairId;
   if (pairSecret) {
     sessionStorage.setItem(storageKey, pairSecret);
     const cleanUrl = new URL(location.href);
-    cleanUrl.search = "?device=" + encodeURIComponent(pairId) + "&api=" + encodeURIComponent(api);
+    cleanUrl.search = "?device=" + encodeURIComponent(pairId);
     history.replaceState({}, "", cleanUrl);
   } else {
     pairSecret = sessionStorage.getItem(storageKey) || "";
