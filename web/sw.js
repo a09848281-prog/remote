@@ -1,5 +1,5 @@
-const CACHE_NAME = "remote-shell-v3";
-const SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./remote-session.js", "./manifest.webmanifest", "./icon.svg"];
+const CACHE_NAME = "remote-shell-v4";
+const SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./remote-session.js", "./config.js", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)));
