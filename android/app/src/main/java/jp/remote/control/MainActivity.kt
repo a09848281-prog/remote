@@ -13,7 +13,6 @@ import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -28,7 +27,6 @@ import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
-    private lateinit var webInput: EditText
     private lateinit var statusText: TextView
     private lateinit var shareButton: Button
     private lateinit var qrImage: ImageView
@@ -104,16 +102,6 @@ class MainActivity : Activity() {
             setPadding(0, dp(3), 0, dp(18))
         })
 
-        webInput = EditText(this).apply {
-            hint = "WebアプリURL（GitHub Pages）"
-            textSize = 13f
-            setSingleLine(true)
-            setText(getPreferences(MODE_PRIVATE).getString(
-                "web_url", "https://a09848281-prog.github.io/remote/"
-            ))
-        }
-        root.addView(webInput)
-
         root.addView(Button(this).apply {
             text = "接続待機を開始・QR表示"
             setOnClickListener { startWaiting() }
@@ -184,15 +172,8 @@ class MainActivity : Activity() {
 
     private fun startWaiting() {
         val api = RemoteApi.DEFAULT_API_URL
-        val web = webInput.text.toString().trim().trimEnd('/')
-        if (!web.startsWith("https://")) {
-            setStatus("WebのHTTPS URLを確認してください。")
-            return
-        }
+        val web = WEB_APP_URL.trimEnd('/')
         apiUrl = api
-        getPreferences(MODE_PRIVATE).edit()
-            .putString("web_url", web)
-            .apply()
         setStatus("ペアリングを準備しています…")
         executor.execute {
             try {
@@ -290,5 +271,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_SCREEN_CAPTURE = 501
+        private const val WEB_APP_URL = "https://a09848281-prog.github.io/remote/"
     }
 }
