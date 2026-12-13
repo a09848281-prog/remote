@@ -20,6 +20,8 @@ let composing = false;
 let skipNextInput = false;
 let pointerMap = new Map();
 let pinchStart = null;
+let pinchPointerIds = new Set();
+let pinchSent = false;
 
 function setStatus(state, detail = "") {
   const connected = state === "connected";
@@ -112,13 +114,26 @@ function normalizePoint(clientX, clientY) {
   return x < 0 || x > 1 || y < 0 || y > 1 ? null : { x, y };
 }
 
+function resetPointerState() {
+  pointerMap.clear();
+  pinchStart = null;
+  pinchPointerIds.clear();
+  pinchSent = false;
+}
+
 function pointerDown(event) {
   if (!session || !ui.video.videoWidth) return;
+  if (event.pointerType === "mouse" && event.button !== 0) return;
+  if (pointerMap.size >= 2) return;
   const point = normalizePoint(event.clientX, event.clientY);
   if (!point) return;
   ui.frame.setPointerCapture(event.pointerId);
   pointerMap.set(event.pointerId, { start: point, current: point, at: performance.now(), moved: false });
-  if (pointerMap.size === 2) pinchStart = Array.from(pointerMap.values()).map(item => item.current);
+  if (pointerMap.size === 2) {
+    pinchStart = Array.from(pointerMap.values()).map(item => item.current);
+    pinchPointerIds = new Set(pointerMap.keys());
+    pinchSent = false;
+  }
 }
 
 function pointerMove(event) {
@@ -133,21 +148,28 @@ function pointerMove(event) {
 function pointerUp(event) {
   const item = pointerMap.get(event.pointerId);
   if (!item || !session) return;
-  const duration = Math.max(40, Math.min(1500, Math.round(performance.now() - item.at)));
-  if (pointerMap.size === 2 && pinchStart) {
-    const others = Array.from(pointerMap.entries()).filter(([id]) => id !== event.pointerId);
-    if (others.length) {
-      const other = others[0][1];
-      session.sendControl("touch.pinch", {
-        x1: pinchStart[0].x, y1: pinchStart[0].y,
-        x2: pinchStart[1].x, y2: pinchStart[1].y,
-        x1b: item.current.x, y1b: item.current.y,
-        x2b: other.current.x, y2b: other.current.y,
-        durationMs: Math.max(80, Math.min(2500, duration))
-      });
+  if (pinchPointerIds.has(event.pointerId)) {
+    if (!pinchSent && pointerMap.size === 2 && pinchStart) {
+      const others = Array.from(pointerMap.entries()).filter(([id]) => id !== event.pointerId);
+      if (others.length) {
+        const other = others[0][1];
+        const duration = Math.max(80, Math.min(2500, Math.round(performance.now() - item.at)));
+        session.sendControl("touch.pinch", {
+          x1: pinchStart[0].x, y1: pinchStart[0].y,
+          x2: pinchStart[1].x, y2: pinchStart[1].y,
+          x1b: item.current.x, y1b: item.current.y,
+          x2b: other.current.x, y2b: other.current.y,
+          durationMs: duration
+        });
+      }
+      pinchSent = true;
     }
-    pinchStart = null;
-  } else if (item.moved) {
+    pointerMap.delete(event.pointerId);
+    if (pointerMap.size === 0) resetPointerState();
+    return;
+  }
+  const duration = Math.max(40, Math.min(1500, Math.round(performance.now() - item.at)));
+  if (item.moved) {
     session.sendControl("touch.swipe", {
       x1: item.start.x, y1: item.start.y, x2: item.current.x, y2: item.current.y,
       durationMs: Math.max(40, Math.min(5000, duration))
@@ -161,6 +183,12 @@ function pointerUp(event) {
 }
 
 function pointerCancel(event) {
+  if (pinchPointerIds.has(event.pointerId)) {
+    pointerMap.delete(event.pointerId);
+    pinchSent = true;
+    if (pointerMap.size === 0) resetPointerState();
+    return;
+  }
   pointerMap.delete(event.pointerId);
   pinchStart = null;
 }
@@ -169,6 +197,8 @@ ui.frame.addEventListener("pointerdown", pointerDown);
 ui.frame.addEventListener("pointermove", pointerMove);
 ui.frame.addEventListener("pointerup", pointerUp);
 ui.frame.addEventListener("pointercancel", pointerCancel);
+ui.frame.addEventListener("contextmenu", event => event.preventDefault());
+window.addEventListener("blur", resetPointerState);
 
 ui.text.addEventListener("compositionstart", () => { composing = true; });
 ui.text.addEventListener("compositionend", event => {
