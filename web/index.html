@@ -36,7 +36,13 @@
       <aside class="side-panel">
         <section class="card">
           <h2>接続</h2>
-          <p class="muted" id="pairStatus">QRコードをAndroidのカメラで読み取ってください。</p>
+          <p class="muted" id="pairStatus">AndroidアプリでQRを表示し、ここから読み取ってください。</p>
+          <button class="secondary-button full-width" id="scanQrButton" type="button">📷 QRコードを読み取ってペアリング</button>
+          <div class="qr-scanner" id="qrScanner" hidden>
+            <video id="qrVideo" autoplay muted playsinline aria-label="QRコード読み取りカメラ"></video>
+            <p id="qrScanStatus" role="status" aria-live="polite">カメラを起動しています…</p>
+            <button class="secondary-button full-width" id="stopQrButton" type="button">カメラを閉じる</button>
+          </div>
           <button class="primary-button" id="connectButton" disabled>接続</button>
           <button class="secondary-button full-width" id="stopButton" disabled>切断</button>
           <div class="status-line"><span>認証</span><strong id="authState">未認証</strong></div>
@@ -78,6 +84,7 @@
     <footer class="app-footer"><span>Remote v0.2.0-dev</span><span>録画・録音・スクリーンショット保存なし</span></footer>
   </main>
   <script src="https://cdn.ably.com/lib/ably.min-3.js"></script>
+  <script src="./vendor/jsQR.js"></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>
