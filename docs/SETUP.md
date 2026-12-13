@@ -77,7 +77,7 @@
 5. アクセスできるユーザーは **全員**。
 6. **デプロイ**を押します。
 7. Googleの権限確認画面が出た場合は、内容を確認して承認します。
-8. 表示されたWebアプリURLをコピーします。URL末尾が `/exec` であることを確認します。
+8. 表示されたWebアプリURLをコピーします。URL末尾が `/exec` であることを確認します。GitHubの `android/.../RemoteApi.kt` と `web/config.js` に登録するため、以後アプリへの手入力は不要です。
 
 ### 2-4. GASの動作確認
 ブラウザで次を開きます。
@@ -155,7 +155,10 @@ APKのSHA-256チェックサム：
 GitHub Pagesの初回有効化や公開反映には、リポジトリ設定とGitHubの処理時間が必要です。公開Workflowが失敗した場合はActionsのDeploy Web and Android APK to GitHub Pagesを開き、最初のエラーを確認してください。
 
 
-## 3-6. PCでGitを使う場合（任意）
+### 3-6. GAS URLの登録場所
+GAS WebアプリURLは `android/app/src/main/java/jp/remote/control/RemoteApi.kt` の `DEFAULT_API_URL` と `web/config.js` の `GAS_API_URL` に登録します。URLは公開情報として扱い、Ably API Keyなどの秘密情報は絶対にGitへ入れません。URLを変更した場合は両方を同じ値にして再ビルド・再公開してください。
+
+## 3-7. PCでGitを使う場合（任意）
 
 リポジトリ自体はすでに作成済みで、初期コードも `main` に登録されています。GitをPCから使わない場合、この項目は飛ばして構いません。
 
@@ -218,11 +221,11 @@ Play Protect等の警告が出た場合は、提供元とAPKのSHA-256を確認�
 ## 5. Androidで接続待機を開始
 
 1. Remoteを起動します。
-2. GAS URLへ `/exec` で終わるURLを入力します。
+2. GAS URLはGitHubに登録済みなので入力不要です。
 3. Web URLへ `https://a09848281-prog.github.io/remote/` を入力します。
 4. **接続待機を開始・QR表示**を押します。
 5. 通知欄にRemoteの待機通知が出ていることを確認します。
-6. 画面にQRコードが表示されます。
+6. 画面にQRコードが表示されます。QRコードにはペアリング情報だけが含まれ、GAS URLはWeb側のGitHub設定から自動取得します。
 
 ## 6. PC / iPad / 別スマートフォンから接続
 
