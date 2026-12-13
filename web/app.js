@@ -83,6 +83,7 @@ async function connect() {
   if (!pairing || session) return;
   createSession();
   ui.connect.disabled = true;
+  ui.scanButton.disabled = true;
   ui.auth.textContent = "認証中";
   setStatus("Ably接続中", "短期トークンを取得しています…");
   try {
