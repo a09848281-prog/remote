@@ -6,14 +6,14 @@
 const PAIR_PREFIX = "REMOTE_PAIR_";
 const PAIR_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const QR_TTL_MS = 2 * 60 * 1000;
-const TOKEN_TTL_MS = 20 * 60 * 1000;
+const TOKEN_TTL_SECONDS = 5 * 60; // Ably-compatible JWT lifetime; SDK renews through authCallback.
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
   try {
     let result;
     switch (p.op) {
-      case "health": result = { ok: true, service: "Remote Pairing API", version: "1.1.0", tokenCapabilities: ["publish", "subscribe"] }; break;
+      case "health": result = { ok: true, service: "Remote Pairing API", version: "1.2.0", auth: "ably-jwt", tokenFormat: "JWT", tokenTtlSeconds: TOKEN_TTL_SECONDS, tokenCapabilities: ["publish", "subscribe"] }; break;
       case "create": result = createPairing_(); break;
       case "refresh": result = refreshPairing_(p.pairId, p.proof); break;
       case "auth": result = issueToken_(p); break;
@@ -137,32 +137,45 @@ function issueToken_(params) {
   return tokenDetails;
 }
 
+/**
+ * Issues an Ably-compatible JWT directly, matching the working web3 v3.x
+ * authentication flow. The API key secret never leaves Apps Script.
+ */
 function requestAblyToken_(clientId, capability) {
-  const apiKey = PropertiesService.getScriptProperties().getProperty("ABLY_API_KEY");
-  if (!apiKey || apiKey.indexOf(":") < 1) throw new Error("ABLY_API_KEY is missing or invalid");
-  const keyName = apiKey.split(":")[0];
-  const requestUrl = "https://main.realtime.ably.net/keys/" + encodeURIComponent(keyName) + "/requestToken";
-  const requestBody = {
-    keyName: keyName,
-    ttl: TOKEN_TTL_MS,
-    capability: JSON.stringify(capability),
-    clientId: clientId,
-    timestamp: Date.now(),
-    nonce: randomSecret_()
-  };
-  const response = UrlFetchApp.fetch(requestUrl, {
-    method: "post",
-    contentType: "application/json",
-    payload: JSON.stringify(requestBody),
-    headers: { Authorization: "Basic " + Utilities.base64Encode(apiKey) },
-    muteHttpExceptions: true
-  });
-  const code = response.getResponseCode();
-  const body = response.getContentText();
-  if (code < 200 || code >= 300) {
-    throw new Error("Ably token request failed (" + code + "): " + body.slice(0, 240));
+  const apiKey = String(PropertiesService.getScriptProperties().getProperty("ABLY_API_KEY") || "").trim();
+  const separator = apiKey.indexOf(":");
+  if (separator < 1 || separator === apiKey.length - 1) {
+    throw new Error("ABLY_API_KEY is missing or invalid. Save the complete keyName:keySecret in Script Properties.");
   }
-  return JSON.parse(body);
+
+  const keyName = apiKey.slice(0, separator);
+  const keySecret = apiKey.slice(separator + 1);
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const expiresAt = issuedAt + TOKEN_TTL_SECONDS;
+  const header = { typ: "JWT", alg: "HS256", kid: keyName };
+  const claims = {
+    iat: issuedAt,
+    exp: expiresAt,
+    "x-ably-clientId": String(clientId),
+    "x-ably-capability": JSON.stringify(capability)
+  };
+
+  const signingInput = base64UrlJson_(header) + "." + base64UrlJson_(claims);
+  const signature = Utilities.computeHmacSha256Signature(signingInput, keySecret);
+  const jwt = signingInput + "." + Utilities.base64EncodeWebSafe(signature).replace(/=+$/g, "");
+
+  return {
+    token: jwt,
+    clientId: String(clientId),
+    expiresAt: expiresAt * 1000
+  };
+}
+
+/** JSON -> unpadded Base64URL, as required by JWT. */
+function base64UrlJson_(value) {
+  return Utilities.base64EncodeWebSafe(
+    Utilities.newBlob(JSON.stringify(value), "application/json").getBytes()
+  ).replace(/=+$/g, "");
 }
 
 function revokePairing_(pairId, proof) {
