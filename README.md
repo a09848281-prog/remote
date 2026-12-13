@@ -22,7 +22,7 @@ GitHub Pagesで公開されたAPK（初回Pages設定後）：
 3. GASをWebアプリとしてデプロイ（実行者: 自分、アクセス: 全員）。
 4. GitHub Settings → Pages → Source: GitHub Actions。
 5. Actionsの公開Workflowが成功したらAPKのURLからダウンロード。
-6. AndroidでGAS URLとPages URLを設定し、QRコードからペアリング。
+6. AndroidではPages URLだけ設定し、GAS URLはGitHubに登録済みの値を自動使用。QRコードからペアリング。
 
 詳細は [docs/SETUP.md](docs/SETUP.md) を参照してください。
 
