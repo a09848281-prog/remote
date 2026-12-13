@@ -5,3 +5,11 @@
 .secondary-button{width:100%;border:1px solid #dfe4ea;border-radius:10px;background:#fff;color:#3f4b59;padding:11px 14px;font-weight:650;cursor:pointer}
 .secondary-button:enabled:hover{background:#f3f5f7}
 .secondary-button:disabled{opacity:.5;cursor:not-allowed}
+
+.qr-scanner{margin:12px 0 14px;padding:10px;border:1px solid #e4e9ee;border-radius:12px;background:#f8fafc}
+.qr-scanner[hidden]{display:none}
+.qr-scanner video{display:block;width:100%;max-height:260px;aspect-ratio:4/3;object-fit:cover;border-radius:9px;background:#18212b}
+.qr-scanner p{margin:9px 2px;font-size:12px;line-height:1.6;color:#596574}
+.qr-scanner .secondary-button{margin-top:2px}
+#scanQrButton{margin:12px 0 10px;background:#fff;color:#34485e;border-color:#d8e0e8}
+#scanQrButton:disabled{opacity:.55}
