@@ -50,6 +50,7 @@ class RtcScreenHost(
     private val peer: PeerConnection
     private val dataChannel: DataChannel
     private var remoteDescriptionSet = false
+    private var remoteOfferInProgress = false
     private val pendingCandidates = mutableListOf<IceCandidate>()
     private var inboundSequence = 0L
     private val inboundIds = LinkedHashSet<String>()
@@ -129,6 +130,14 @@ class RtcScreenHost(
     fun handleSignal(signal: JSONObject) {
         if (signal.optString("sessionId") != sessionId) return
         when (signal.optString("type")) {
+            "offer" -> {
+                val sdp = signal.optString("sdp")
+                if (sdp.isBlank() || containsRelay(sdp)) {
+                    status("拒否: ICE restart offerにrelay candidate")
+                    return
+                }
+                answerRemoteOffer(sdp)
+            }
             "answer" -> {
                 val sdp = signal.optString("sdp")
                 if (sdp.isBlank() || containsRelay(sdp)) {
@@ -167,6 +176,53 @@ class RtcScreenHost(
             }
             "stop" -> stop()
         }
+    }
+
+    private fun answerRemoteOffer(sdp: String) {
+        if (remoteOfferInProgress) return
+        remoteOfferInProgress = true
+        remoteDescriptionSet = false
+        peer.setRemoteDescription(object : SdpObserver {
+            override fun onSetSuccess() {
+                remoteDescriptionSet = true
+                flushCandidates()
+                peer.createAnswer(object : SdpObserver {
+                    override fun onCreateSuccess(answer: SessionDescription) {
+                        peer.setLocalDescription(object : SdpObserver {
+                            override fun onSetSuccess() {
+                                remoteOfferInProgress = false
+                                publishSignal(JSONObject()
+                                    .put("type", "answer")
+                                    .put("sessionId", sessionId)
+                                    .put("sdp", answer.description))
+                                status("ICE再交渉のAnswerを送信しました")
+                            }
+                            override fun onSetFailure(error: String) {
+                                remoteOfferInProgress = false
+                                status("ICE再交渉のLocal SDP失敗: " + error)
+                            }
+                            override fun onCreateSuccess(description: SessionDescription) = Unit
+                            override fun onCreateFailure(error: String) = Unit
+                        }, answer)
+                    }
+                    override fun onCreateFailure(error: String) {
+                        remoteOfferInProgress = false
+                        status("ICE再交渉のAnswer作成失敗: " + error)
+                    }
+                    override fun onSetSuccess() = Unit
+                    override fun onSetFailure(error: String) {
+                        remoteOfferInProgress = false
+                        status("ICE再交渉のAnswer設定失敗: " + error)
+                    }
+                }, MediaConstraints())
+            }
+            override fun onSetFailure(error: String) {
+                remoteOfferInProgress = false
+                status("ICE再交渉のRemote Offer失敗: " + error)
+            }
+            override fun onCreateSuccess(description: SessionDescription) = Unit
+            override fun onCreateFailure(error: String) = Unit
+        }, SessionDescription(SessionDescription.Type.OFFER, sdp))
     }
 
     private fun flushCandidates() {
