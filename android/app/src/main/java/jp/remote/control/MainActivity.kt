@@ -213,7 +213,7 @@ class MainActivity : Activity() {
                     RemoteApi.refreshPair(api, stored.pairId, stored.deviceSecret)
                 }
                 secureStore.save(StoredPair(pair.pairId, pair.deviceSecret))
-                val qrUrl = buildQrUrl(web, api, pair)
+                val qrUrl = buildQrUrl(web, pair)
                 val bitmap = makeQr(qrUrl)
                 runOnUiThread {
                     qrImage.setImageBitmap(bitmap)
@@ -234,7 +234,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun buildQrUrl(web: String, api: String, pair: PairSession): String {
+    private fun buildQrUrl(web: String, pair: PairSession): String {
         return web + "/?pairId=" + enc(pair.pairId) +
             "&pairSecret=" + enc(pair.pairSecret) +
             "&api=" + enc(api)
