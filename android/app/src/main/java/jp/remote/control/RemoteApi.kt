@@ -14,7 +14,7 @@ data class PairSession(
 )
 
 object RemoteApi {
-    const val DEFAULT_API_URL = "https://script.google.com/macros/s/AKfycby5iMRzfCENZmP-rvTHJ7rnFTK5nEctWRsQ-ikIsemgYq8sSnnbVbgO9Lkyk6nETx4y/exec"
+    const val DEFAULT_API_URL = "https://script.google.com/macros/s/AKfycbwnJVDglFpsh0UezC0la0VcqoR1xNTYujYsY-jX9r36orvIgxp4uhY_Vg3TU5s1hH-rsA/exec"
 
     fun createPair(apiUrl: String): PairSession =
         requestPair(apiUrl, mapOf("op" to "create"))
