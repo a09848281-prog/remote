@@ -93,7 +93,9 @@ async function connect() {
     ui.status.textContent = "接続要求を送信しました。Android側で画面共有を許可してください。";
   } catch (error) {
     ui.auth.textContent = "認証失敗";
-    ui.status.textContent = "接続できません: " + error.message;
+    const authDetail = session?.authCallbackError;
+    ui.status.textContent = "接続できません: " + error.message +
+      (authDetail && authDetail !== error.message ? " / 認証詳細: " + authDetail : "");
     session.close();
     session = null;
     setStatus("未接続");
