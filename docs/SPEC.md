@@ -1,67 +1,41 @@
-# 統合仕様書 v1.0（実装管理版）
+# 統合仕様書 v1.1（実装状態を反映）
 
-## 1. 目的・範囲
-Androidスマートフォン1台を、PC・スマートフォン・iPadのWebブラウザ/PWAから、本人の明示的な許可を得て遠隔表示・操作する。Root不要。OSが許可しない操作・コンテンツ・ネットワーク接続は保証しない。
+## 1. 目的
+Android端末1台を、PC・iPad・別スマートフォンのHTTPS Web/PWAから、端末所有者が明示的に許可した範囲で遠隔表示・操作する。Root不要。Android OSが許可しない内容や操作は回避しない。
 
-## 2. アーキテクチャ
-- Android: KotlinネイティブAPK。
-- 操作側: HTTPS配信のWebアプリ/PWA。
-- メディア/制御: 接続成立後はWebRTC P2P。画面映像・音声はWebRTC media track、操作・設定はDataChannel。
-- シグナリング: 別サービス。メディア/操作データを転送しない。選定・認証APIはADRで確定する。
-- ICE: STUN + ICE + Trickle ICE。TURN / SFU / VPS / 自前リレー / Cloudflare TURNは禁止。relay candidateを採用せず、直接接続に失敗したら理由を表示して終了する。
-- 保存: 録画・録音・スクリーンショット保存なし。ペアリング鍵、ブラウザ信頼情報、最小限の診断メタデータのみ。
+## 2. 現在の構成
+- Android: Kotlin APK、MediaProjection、Foreground Service、WebRTC。
+- Web: JavaScript ES modules、PWA、WebRTC receiver、DataChannel操作UI。
+- 認証: GASがペア情報と短期Ably tokenを発行。
+- シグナリング: Ably Pub/Sub。join / SDP / ICEのみ。
+- メディア/操作: 接続成立後はWebRTC直接P2P。映像はVideoTrack、入力はDataChannel。
+- ICE: Google STUN。TURN/SFU/VPS/独自中継なし。直接接続できないネットワークでは接続不可。
 
-## 3. ペアリング・認証
-初回はAndroidが短命・一回限りのQR challengeを発行し、Web側が読み取り、Android側で承認する。QRに長期秘密/APIキーを含めない。challengeはランダム性、用途、device/session、発行時刻、失効時刻、nonceを持ち、使用済み・期限切れ・不一致を拒否する。ブラウザごとの鍵ペアを登録し、接続時にfresh challengeで所持証明を行う。Androidから個別/全件失効、緊急切断を可能にする。信頼情報をlocalStorageへ平文保存しない。
+## 3. 現在実装済み（ソース上）
+- AndroidでQR発行。GAS側QR challenge期限は約2分、原則1回限り。
+- Android device secretはAndroid Keystoreで暗号化。
+- GASはAbly API keyをScript Propertiesから読み、チャンネル限定の短期tokenを発行。
+- Android MediaProjection画面をWebRTC VideoTrackで送信。
+- Web側からDataChannelでtap / swipe / pinch / text commit / navigation key / quality変更。
+- 操作はAndroid AccessibilityServiceとIMEをユーザーが手動有効化した場合だけ実行。
+- 通知から待機/共有サービスを停止。
+- Web側で映像サイズ、fps、bitrate、RTT、packet loss等の統計を表示。
+- GitHub ActionsでWebテストとDebug APKビルド。
 
-## 4. Android機能
-- 待機開始/終了、QR表示、接続状態、バッテリー、通信量、権限状態、CPU/メモリの概算表示。
-- 接続中は通知を維持し、接続状態・接続時間・通信量・停止操作を表示。
-- 待機はユーザー操作で開始。再起動後の自動待機はしない。
-- MediaProjection同意はOSの毎回の規則に従う。投影開始・終了・失効・画面サイズ変更を処理する。
-- AccessibilityServiceはユーザーが設定画面で明示的に有効化した場合のみ使用し、タッチジェスチャーに限定。API制限・配布ポリシーに従い、保護画面やシステム制御を回避しない。
-- 権限を自動取得しない。初回セットアップは機能ごとに目的を説明する。
+## 4. セキュリティ境界
+- 画面共有はAndroid OSのMediaProjection許可ダイアログで毎回承認する。
+- AccessibilityService/IMEをアプリが勝手に有効化することはない。
+- 画面・音声の記録保存なし。
+- Ablyの長期API keyをブラウザ/APKに埋め込まない。
+- TURNを自動で有効にしない。
 
-## 5. 画面取得・映像
-MediaProjection → Surface/仮想ディスプレイ → エンコード → WebRTC VideoTrackを想定。H.264優先だが端末のencoder能力・SDP negotiation・ブラウザ互換性を実測して決定する。解像度360/480/720/1080p、15/24/30/60fps、ビットレート手動/自動、低遅延/標準/高画質を目標とする。画面回転・アプリウィンドウサイズ変更時はキャプチャ面と座標変換を更新する。セキュア画面等は取得不能となり得る。
+## 5. 現在の既知の制限
+- TURNなしのため、UDP遮断・対称型NAT・一部企業/学校/ホテルWi-Fiでは接続できない。
+- ICE restartのoffer/answer往復処理は未完成で、自動再接続を保証しない。
+- Androidの画面回転と座標対応、複数画面/表示領域の端末差は実機確認が必要。
+- 日本語IMEはcommit text中心で、フル物理キーボード互換ではない。
+- 双方向音声、月間通信量の永続化、複数ブラウザ同時接続と排他操作権、製品版署名は未実装。
+- ブラウザの長期controller secretはlocalStorageに保管される現実装上の制限がある。
 
-## 6. Web UI
-白基調、シンプル、実機縦横比を維持して画面を表示。画面引き伸ばし禁止。PC/スマートフォン/iPadをサポート。通常画面に余分な操作ボタンを置かず、通信診断は下部の折りたたみ領域へ格納する。PWAはHTTPSを必須とし、オフライン時に操作できないことを明示する。
-
-## 7. 入力
-タップ、長押し、スワイプ、2指操作等を目標とするが、OS APIで再現可能な範囲に限定する。タッチ座標は表示領域・余白・回転・Insets・解像度を考慮して正規化する。長押し/連続ジェスチャーはAndroid側で順序制御する。
-キーボードは単純な文字列送信とキーイベントを区別する。日本語IMEの変換・候補選択・合成文字・フォーカス制御は別途検証し、Accessibility APIだけで完全な物理キーボード互換を約束しない。
-
-## 8. ナビゲーション
-専用ボタンなしのジェスチャー操作を基本とする。ただしBack/Home/Recents等はOSのglobal action APIで実装可能性を個別検証し、タッチジェスチャーと同一視しない。
-
-## 9. 音声
-Android→Web/Web→Androidの双方向WebRTC音声を目標にする。録音・保存なし。マイク権限、Foreground Serviceのmicrophone type、音声ルート、エコーキャンセル、OS/アプリの音声キャプチャポリシー、ブラウザのユーザー操作要件を確認する。内部再生音や通話音声を取得できると保証しない。
-
-## 10. 画面輝度・スリープ
-輝度変更は必要な特別アクセスをユーザーが許可した場合だけ実行し、元の値を保存して復元する。接続中のスリープ抑制はユーザーに説明して実施。画面を完全消灯した状態で画面取得・遠隔入力が維持できるとは保証しない。
-
-## 11. 再接続
-ICE/PeerConnection/DataChannel/track状態を監視。ネットワーク変更時にICE restartを試し、失敗時は古いPCを閉じて一度だけ再構築する。再試行間隔に上限・指数バックオフ・キャンセルを設ける。APK停止・OS権限切れ・UDP遮断では再接続不能を表示する。リレーへの自動切替は禁止。
-
-## 12. 通信量・接続権
-WebRTC getStatsの送受信byteカウンターを差分集計し、接続をまたいだリセット/ロールオーバーを扱う。月間集計の保存先・端末時刻変更・ブラウザデータ消去・複数ブラウザの集計統合は追加設計が必要。月間上限到達時はまずメディア停止、制御チャネルは停止通知・切断に必要な最小限のみ許可する。
-同時接続は閲覧複数を想定しても、操作権は同時に1ブラウザ。操作権は期限付きleaseとしてサーバー側で排他管理し、古い所有者・期限切れメッセージを拒否する。実装初期は1 viewer/1 controllerに制限する。
-
-## 13. 終了・保存
-終了時にトラック、DataChannel、PeerConnection、MediaProjection、マイク、画面キャプチャ、wakelockを確実に解放し、通知とUIを停止状態へ戻す。接続終了後に自動待機を再開しない。録画・録音・スクリーンショット保存なし。
-
-## 14. 診断
-折りたたみ領域にICE状態、選択candidate pairの候補種別、IPv4/IPv6、RTT、packet loss、bitrate、再接続履歴、失敗理由を表示する。内部IPや候補アドレスは秘匿情報として通常UI/ログに出さず、ユーザーが明示的に共有するときもマスクを選べるようにする。
-
-## 15. 開発優先順位
-1. 最小Web UI・Android APKビルド
-2. ペアリング/シグナリング契約と鍵管理
-3. WebRTC直接接続・relay排除検証
-4. MediaProjection映像
-5. DataChannel操作とAccessibilityServiceの適法/適正な利用検証
-6. 日本語IME・音声・再接続・月間通信量
-7. 実機長時間試験と配布審査
-
-## 16. 未決定事項
-シグナリングプロバイダ、認証トークン発行API、データ保存/信頼端末管理、ホスティング、最低Android API、ブラウザ最低版、H.264プロファイル/encoder、IME方式、音声キャプチャ範囲、配布経路（Play審査/直接配布）をADRで確定する。これらの決定前に本番接続を「完成」と扱わない。
+## 6. 品質ゲート
+CI成功はビルドと自動テストの通過を意味するだけで、実機遠隔操作の成功ではない。Android実機と複数ブラウザ/複数ネットワークで、映像、座標、回転、切断、復旧、長時間負荷を検証してから製品版とする。
