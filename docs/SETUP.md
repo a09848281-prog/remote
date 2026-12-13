@@ -103,6 +103,16 @@ Code.gsを修正しただけでは公開中のWebアプリに反映されない�
 4. **デプロイ**。
 5. 同じ `/exec` URLで再度healthを確認します。
 
+
+
+### 現在使用するGAS URL
+
+Web版とAndroid版の両方に登録するURL（2026-12-13更新）：
+
+`https://script.google.com/macros/s/AKfycbwnJVDglFpsh0UezC0la0VcqoR1xNTYujYsY-jX9r36orvIgxp4uhY_Vg3TU5s1hH-rsA/exec`
+
+URLを変更した場合は、Web/PWAの再公開とAndroid APKの再ビルド・再インストールが必要です。
+
 ## 3. GitHubとGitHub Pagesのセットアップ
 
 ### 3-1. リポジトリ
