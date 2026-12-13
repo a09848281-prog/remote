@@ -62,6 +62,8 @@ class MainActivity : Activity() {
             registerReceiver(serviceReceiver, filter)
         }
         receiverRegistered = true
+        // Restore a pending join request when the Activity returns from background.
+        startService(Intent(this, RemoteForegroundService::class.java).setAction(RemoteForegroundService.ACTION_QUERY_STATE))
     }
 
     override fun onStop() {
