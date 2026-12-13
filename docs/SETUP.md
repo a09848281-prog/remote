@@ -30,7 +30,7 @@
 |---|---|
 | Resource | `remote:*` |
 | Publish | ON |
-| Subscribe to messages | ON (`message-subscribe`) |
+| Subscribe to messages | ON (`subscribe`) |
 | Presence | OFF |
 | History | OFF |
 | Push Admin | OFF |
@@ -89,7 +89,7 @@ GAS_WEB_APP_URL?op=health
 成功すると次のようなJSONが表示されます。
 
 ```json
-{"ok":true,"service":"Remote Pairing API","version":"1.1.0","tokenCapabilities":["publish","message-subscribe"]}
+{"ok":true,"service":"Remote Pairing API","version":"1.1.0","tokenCapabilities":["publish","subscribe"]}
 ```
 
 `ok:true` にならない場合は、ABLY_API_KEYの登録、Webアプリの公開設定、URL末尾の `/exec` を確認します。
@@ -284,7 +284,7 @@ WebページのContent-Security-Policyでは、Ablyの通常接続先だけで�
 | Pagesのconfigure stepがNot Found | Settings → PagesでGitHub Actionsを選択 |
 | QRを開けない | GitHub Pagesの公開、QR有効期限、URL |
 | GAS healthが失敗 | /exec URL、公開設定、ABLY_API_KEY Script Property |
-| Ably auth failure | API KeyのResource `remote:*` に `publish` と `message-subscribe` があるか確認 |
+| Ably auth failure | API KeyのResource `remote:*` に `publish` と `subscribe` があるか確認 |
 | Androidへ接続要求が来ない | 待機通知、ネットワーク、Ablyのチャンネル権限 |
 | 画面が出ない | Androidの画面共有同意、Foreground通知 |
 | タッチが効かない | Remote gesture controlの有効化 |
