@@ -192,11 +192,30 @@ GitHub ActionsのAPKはデバッグ署名版です。配布先を広げる場合
 
 ## 4. Android APKのインストール
 
-1. 上記のGitHub Releases APK URLをAndroidのブラウザで開きます。
-2. `Remote-latest.apk` をダウンロードします。
-3. ダウンロードしたAPKを開きます。
-4. Androidから「この提供元のアプリを許可」の確認が出た場合は、ブラウザに限って必要な範囲で許可します。
-5. インストールを完了し、Remoteを起動します。
+### 4-1. Pages公開前にAPKを取得する方法
+
+GitHub Pagesをまだ有効にしていない場合は、GitHub Actionsの一時Artifactから取得します。
+
+1. [GitHub Actions](https://github.com/a09848281-prog/remote/actions) を開きます。
+2. 最新の **CI** 実行を選び、Conclusionが **success** であることを確認します。
+3. 実行画面の **Artifacts** にある `remote-debug-apk` を押してZIPをダウンロードします。
+4. ZIPを展開し、`app-debug.apk` をAndroid端末へ移します。
+5. Artifactは現在7日間で期限切れになります。恒久リンクではありません。
+
+### 4-2. Pages公開後に直接取得する方法
+
+Pagesを有効化し、Deploy Workflowが成功した後は次のリンクを使えます。
+
+`https://a09848281-prog.github.io/remote/download/Remote-latest.apk`
+
+このURLはPages公開が成功するまでは利用できません。GitHub Releasesは現在の配布方法として使っていません。
+
+### 4-3. インストール
+
+1. Android端末でAPKを開きます。
+2. 「この提供元のアプリを許可」が表示された場合、インストールに使うブラウザ/ファイルアプリだけに許可します。
+3. インストールを完了し、Remoteを起動します。
+4. インストール後は、不要なら「不明なアプリのインストール」許可をOFFに戻してください。
 
 Play Protect等の警告が出た場合は、提供元とAPKのSHA-256を確認してください。出所を確認できないAPKをインストールしないでください。
 
