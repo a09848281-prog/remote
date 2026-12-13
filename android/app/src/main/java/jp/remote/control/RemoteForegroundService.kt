@@ -20,6 +20,7 @@ class RemoteForegroundService : Service() {
     private var channel: Channel? = null
     private var rtcHost: RtcScreenHost? = null
     private var pendingJoinSession = ""
+    private var activeSessionId = ""
     private var pairId = ""
     private var deviceSecret = ""
     private var apiUrl = ""
@@ -41,6 +42,16 @@ class RemoteForegroundService : Service() {
                 }
                 startForegroundCompat(notification("接続待機中"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
                 connectSignaling()
+            }
+            ACTION_QUERY_STATE -> {
+                if (pendingJoinSession.isNotBlank()) {
+                    sendBroadcast(Intent(ACTION_JOIN_REQUEST).setPackage(packageName))
+                    status("接続要求を受信しています。画面共有の許可待ちです。")
+                } else if (realtime == null) {
+                    stopSelfResult(startId)
+                } else {
+                    status("接続待機中")
+                }
             }
             ACTION_START_SHARE -> {
                 val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
@@ -106,6 +117,7 @@ class RemoteForegroundService : Service() {
 
     private fun startScreenShare(projectionData: Intent, sessionId: String) {
         pendingJoinSession = ""
+        activeSessionId = sessionId
         runCatching { rtcHost?.stop() }
         try {
             rtcHost = RtcScreenHost(
@@ -130,16 +142,24 @@ class RemoteForegroundService : Service() {
     }
 
     private fun stopAll() {
+        val notifySession = activeSessionId.ifBlank { pendingJoinSession }
         runCatching { rtcHost?.stop() }
         rtcHost = null
-        runCatching {
-            channel?.publish("signal", JSONObject().put("from", "device").put("type", "device-stopped").toString())
+        if (notifySession.isNotBlank()) {
+            runCatching {
+                channel?.publish("signal", JSONObject()
+                    .put("from", "device")
+                    .put("type", "device-stopped")
+                    .put("sessionId", notifySession)
+                    .toString())
+            }
         }
         runCatching { channel?.detach() }
         runCatching { realtime?.close() }
         channel = null
         realtime = null
         pendingJoinSession = ""
+        activeSessionId = ""
         status("停止しました")
     }
 
@@ -200,6 +220,7 @@ class RemoteForegroundService : Service() {
     companion object {
         const val ACTION_START_WAIT = "jp.remote.control.START_WAIT"
         const val ACTION_START_SHARE = "jp.remote.control.START_SHARE"
+        const val ACTION_QUERY_STATE = "jp.remote.control.QUERY_STATE"
         const val ACTION_STOP = "jp.remote.control.STOP"
         const val ACTION_JOIN_REQUEST = "jp.remote.control.JOIN_REQUEST"
         const val ACTION_STATUS = "jp.remote.control.STATUS"
