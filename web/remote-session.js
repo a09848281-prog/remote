@@ -222,6 +222,15 @@ export class DirectRemoteSession {
     await new Promise((resolve, reject) => {
       let settled = false;
       const connection = this.client.connection;
+      const describe = change => {
+        const reason = change?.reason || connection.errorReason || {};
+        return [
+          "state=" + (change?.current || connection.state || "unknown"),
+          reason.message ? "message=" + reason.message : "",
+          reason.code ? "code=" + reason.code : "",
+          reason.statusCode ? "http=" + reason.statusCode : ""
+        ].filter(Boolean).join(" / ");
+      };
       const finish = (error = null) => {
         if (settled) return;
         settled = true;
@@ -230,24 +239,20 @@ export class DirectRemoteSession {
         else resolve();
       };
       const timeout = window.setTimeout(() => {
-        const state = connection.state || "unknown";
-        const reason = connection.errorReason?.message || "";
-        finish(new Error(
-          "Ably接続がタイムアウトしました（状態: " + state +
-          (reason ? " / " + reason : "") + "）。認証権限とネットワークを確認してください。"
-        ));
-      }, 20000);
-      connection.once("connected", () => finish());
-      connection.once("failed", state => {
-        const reason = state?.reason?.message || connection.errorReason?.message ||
-          "Ably接続に失敗しました。";
-        finish(new Error("Ably接続失敗: " + reason));
+        finish(new Error("Ably接続タイムアウト（" + describe() + "）。Safariの通信制限・Ably接続先・認証トークンを確認してください。"));
+      }, 30000);
+      connection.on("connecting", change => {
+        if (!settled) this.onState("ably-connecting", describe(change));
       });
-      connection.on("disconnected", state => {
-        if (!settled) {
-          const reason = state?.reason?.message || "通信が一時的に切断されました。再接続を試しています。";
-          this.onState("ably-disconnected", reason);
-        }
+      connection.on("disconnected", change => {
+        if (!settled) this.onState("ably-disconnected", describe(change));
+      });
+      connection.on("suspended", change => {
+        if (!settled) this.onState("ably-suspended", describe(change));
+      });
+      connection.once("connected", () => finish());
+      connection.once("failed", change => {
+        finish(new Error("Ably接続失敗（" + describe(change) + "）"));
       });
     });
 
