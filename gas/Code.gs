@@ -13,7 +13,7 @@ function doGet(e) {
   try {
     let result;
     switch (p.op) {
-      case "health": result = { ok: true, service: "Remote Pairing API", version: "1.0.0" }; break;
+      case "health": result = { ok: true, service: "Remote Pairing API", version: "1.1.0", tokenCapabilities: ["publish", "message-subscribe"] }; break;
       case "create": result = createPairing_(); break;
       case "refresh": result = refreshPairing_(p.pairId, p.proof); break;
       case "auth": result = issueToken_(p); break;
@@ -114,7 +114,7 @@ function issueToken_(params) {
 
   const clientId = (role === "device" ? "remote-device-" : "remote-browser-") + pairId;
   const capability = {};
-  capability[record.channelName] = ["publish", "subscribe"];
+  capability[record.channelName] = ["publish", "message-subscribe"];
   const tokenDetails = requestAblyToken_(clientId, capability);
   tokenDetails.ok = true;
   if (newControllerSecret) tokenDetails.controllerSecret = newControllerSecret;
