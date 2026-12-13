@@ -219,14 +219,34 @@ export class DirectRemoteSession {
     });
 
     await new Promise((resolve, reject) => {
-      const timeout = window.setTimeout(() => reject(new Error("Ably接続がタイムアウトしました。")), 15000);
-      this.client.connection.once("connected", () => {
+      let settled = false;
+      const connection = this.client.connection;
+      const finish = (error = null) => {
+        if (settled) return;
+        settled = true;
         window.clearTimeout(timeout);
-        resolve();
+        if (error) reject(error);
+        else resolve();
+      };
+      const timeout = window.setTimeout(() => {
+        const state = connection.state || "unknown";
+        const reason = connection.errorReason?.message || "";
+        finish(new Error(
+          "Ably接続がタイムアウトしました（状態: " + state +
+          (reason ? " / " + reason : "") + "）。認証権限とネットワークを確認してください。"
+        ));
+      }, 20000);
+      connection.once("connected", () => finish());
+      connection.once("failed", state => {
+        const reason = state?.reason?.message || connection.errorReason?.message ||
+          "Ably接続に失敗しました。";
+        finish(new Error("Ably接続失敗: " + reason));
       });
-      this.client.connection.once("failed", state => {
-        window.clearTimeout(timeout);
-        reject(new Error(state?.reason?.message || "Ably接続に失敗しました。"));
+      connection.on("disconnected", state => {
+        if (!settled) {
+          const reason = state?.reason?.message || "通信が一時的に切断されました。再接続を試しています。";
+          this.onState("ably-disconnected", reason);
+        }
       });
     });
 
